@@ -132,6 +132,8 @@ table.dtab tr.tot td{font-weight:700;background:var(--head);position:sticky;bott
 .abs{background:var(--t-oth);color:var(--t-oth-i);border-radius:999px;padding:2px 10px;font-size:13px;font-weight:600}
 .dscroll{max-height:75vh}
 .frc select{min-width:190px}
+@media screen{#printRoot{display:none}}
+@media print{body{background:#fff!important}.wrap,#toast{display:none!important}#printRoot{display:block}}
 details.warns{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:10px 14px}
 details.warns summary{cursor:pointer;font-weight:700}
 .warns .w{padding:6px 0;border-top:1px solid rgba(128,128,128,.25);margin-top:6px;font-size:14px}
@@ -157,6 +159,7 @@ textarea{width:100%;resize:vertical}
   <div id="view" class="stack"></div>
 </div>
 <div id="toast" hidden></div>
+<div id="printRoot"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
@@ -280,6 +283,8 @@ function parseReport(rows,fname){
   const ix={std:c('תקן'),name:c('שםהעובד'),num:c('מספרעובד'),absn:c('סוגהעדרות'),deficit:c(["ש'חוסר",'שחוסר']),sat:c('שעותשבת'),fri:c('שעותשישי'),
     ot3:c('נוספות3'),ot2:c('נוספות2'),ot1:c('נוספות1'),reg:c('שעותרגילות'),total:c('סהכשעות'),day:c('היום')};
   const tx=['יציאה2','כניסה2','יציאה1','כניסה1'].map(c).filter(x=>x!=null);
+  const ck={name:c('שםשעון'),num:c('מספרשעון')};
+  const clk=r=>{const n=ck.name!=null&&r[ck.name]!=null?String(r[ck.name]).trim():'',m=ck.num!=null&&r[ck.num]!=null?String(r[ck.num]).trim():'';return n&&n!=='?'?n+(m&&m!=='0'?' · '+m:''):''};
   const tc={ex2:c('יציאה2'),en2:c('כניסה2'),ex1:c('יציאה1'),en1:c('כניסה1')};
   const tv=(r,k)=>tc[k]!=null&&r[tc[k]]!=null?String(r[tc[k]]).trim():'';
   const g=(r,k)=>ix[k]!=null?r[ix[k]]:null;
@@ -295,6 +300,7 @@ function parseReport(rows,fname){
     if(!cur)throw new Error('שורת יום לפני שורת עובד');
     cur.days.push({date:d,std:num(g(r,'std')),absCode:Math.round(num(g(r,'absn'))),deficit:num(g(r,'deficit')),sat:num(g(r,'sat')),fri:num(g(r,'fri')),
       ot3:num(g(r,'ot3')),ot2:num(g(r,'ot2')),ot1:num(g(r,'ot1')),reg:num(g(r,'reg')),total:num(g(r,'total')),
+      clock:clk(r),
       times:{en1:tv(r,'en1'),en2:tv(r,'en2'),ex1:tv(r,'ex1'),ex2:tv(r,'ex2')},
       texts:tx.map(j=>r[j]).filter(v=>v!=null&&String(v).trim()!=='').map(v=>String(v).trim())});
   }
@@ -343,7 +349,9 @@ function compute(){
       const typ0=effType(d.date),def0=S.dayTypes.find(x=>x.name===typ0),T=d.times||{};
       const raw=[T.en1,T.en2,T.ex1,T.ex2];
       const bad=raw.some(v=>v&&!isTime(v));
-      let out=d;
+      let out=d,io=null;
+      const _en=[T.en1,T.en2].filter(isTime).map(tmin),_ex=[T.ex1,T.ex2].filter(isTime).map(tmin);
+      const tIn0=_en.length?mmHM(Math.min(..._en)):'',tOut0=_ex.length?mmHM(Math.max(..._ex)):'';
       if(!bad&&!d.absCode){
         const en=[T.en1,T.en2].filter(isTime).map(tmin),ex=[T.ex1,T.ex2].filter(isTime).map(tmin);
         let a=null,z=null,why='';
@@ -355,7 +363,7 @@ function compute(){
           if(dur>0.004&&dur<24){
             const wd=wdOf(d.date),std=d.std,b={reg:0,ot1:0,ot2:0,ot3:0,fri:0,sat:0};
             if(def0&&def0.att){b.reg=Math.min(dur,std);b.ot1=Math.max(0,dur-std)}else if(wd===5)b.fri=dur;else if(wd===6)b.sat=dur;else b.reg=dur;
-            const note='תוקן: כניסה '+mmHM(a)+', יציאה '+mmHM(z);
+            const note='תוקן: כניסה '+mmHM(a)+', יציאה '+mmHM(z);io=[mmHM(a),mmHM(z)];
             out=Object.assign({},d,b,{total:dur,deficit:def0&&def0.att?Math.max(0,std-dur):0,fixNote:note});
             warnings.push({kind:'תיקון שעות',msg:`${e.name}, ${fmtShort(d.date)}: ${why}. ${note} = ${rnd(dur,2)} שעות (בדוח היה ${rnd(d.total,2)}).`})}}
       }
@@ -368,10 +376,10 @@ function compute(){
         if(dur!=null&&(dur>0||has)){
           const z={reg:0,ot1:0,ot2:0,ot3:0,sat:0,fri:dur,total:dur,deficit:0};
           const note=dur>0?(has?'שישי שונה ל-':'מילוי שישי: ')+(fr.entry?'כניסה '+fr.entry+', ':'')+dur+' שעות'+(has?' (בדוח היו '+rnd(was,2)+')':''):'שישי סומן כלא עבדה (בדוח היו '+rnd(was,2)+' שעות)';
-          out=Object.assign({},out,z,{fixNote:note});
+          out=Object.assign({},out,z,{fixNote:note});io=dur>0&&fr.entry&&isTime(fr.entry)?[fr.entry,mmHM(tmin(fr.entry)+Math.round(dur*60))]:['',''];
           warnings.push({kind:has?'שינוי שישי':'מילוי שישי',msg:`${e.name}, ${fmtShort(d.date)}: ${note}${set?' (נבחר ידנית)':' (לפי ברירת המחדל של העובדת)'}`})}
       }
-      return out});
+      return Object.assign({},out,{tIn:io?io[0]:tIn0,tOut:io?io[1]:tOut0})});
     const ds=days.map(d=>d.date);
     if(Math.min(...ds.map(x=>+x.replace(/-/g,'')))!==+start.replace(/-/g,'')||Math.max(...ds.map(x=>+x.replace(/-/g,'')))!==+end.replace(/-/g,''))
       warnings.push({kind:'קבצים',msg:`תקופת הדוח של ${e.name} שונה משאר העובדים`});
@@ -397,7 +405,7 @@ function compute(){
       {let ex=Object.values(b).reduce((a,x)=>a+x,0)-r.total;
        if(ex>0.004){for(const k of ['reg','ot1','ot2','ot3']){const c=Math.min(b[k],ex);b[k]-=c;ex-=c;if(ex<=0.004)break}}}
       b.rest=Math.max(0,r.total-Object.values(b).reduce((a,x)=>a+x,0));
-      const row={emp:e.number,name:e.name,date:r.date,typ,total:r.total,h:{},abs:'',fr:r.friNo?{has:r.friHas,def:r.friDef,dur:r.friDur,sel:(FR[r.date]||{}).dur===undefined?'':(FR[r.date]||{}).dur,entry:(FR[r.date]||{}).entry||''}:null};
+      const row={emp:e.number,name:e.name,date:r.date,typ,total:r.total,h:{},abs:'',tIn:r.tIn||'',tOut:r.tOut||'',clk:r.clock||'',fr:r.friNo?{has:r.friHas,def:r.friDef,dur:r.friDur,sel:(FR[r.date]||{}).dur===undefined?'':(FR[r.date]||{}).dur,entry:(FR[r.date]||{}).entry||''}:null};
       for(const k in b){if(b[k]<=0)continue;const t=ov||def.map[k];if(t&&t!==IGNORE&&!(S.rules.attAll&&t===ATT)){res.hours[t]=(res.hours[t]||0)+b[k];row.h[t]=(row.h[t]||0)+b[k]}}
       if(S.rules.attAll&&r.total>0){res.hours[ATT]=(res.hours[ATT]||0)+r.total;row.h[ATT]=(row.h[ATT]||0)+r.total}
       if(ov)row.ov=ov;
@@ -458,6 +466,47 @@ function friCell(d){
   if(!d.fr)return'';
   const f=d.fr,k=d.emp+'|'+d.date,on=f.dur>0&&(f.sel!==''||!f.has);
   return`<div class="frc"><select data-fr="${k}" data-f="dur"><option value="">${f.has?'לפי הדוח':'ברירת מחדל ('+(f.def?dlab(f.def):'לא עבדה')+')'}</option><option value="0"${f.sel==='0'?' selected':''}>לא עבדה</option><option value="2"${f.sel==='2'?' selected':''}>שעתיים</option><option value="2.5"${f.sel==='2.5'?' selected':''}>שעתיים וחצי</option></select>${on?`<input type="time" title="שעת כניסה (אופציונלי)" value="${esc(f.entry)}" data-fr="${k}" data-f="entry">`:''}</div>`}
+
+const PWD=['א','ב','ג','ד','ה','ו','ש'];
+function reportHTML(nums){
+  const R=compute();const one=(res)=>{
+    const rows=R.detail.filter(d=>d.emp===res.number),inf=S.employees[res.number]||{};
+    const nm=((inf.family||'')+' '+(inf.first||'')).trim()||res.name;
+    const H=t=>d=>d.h[t]||0,sum=f=>rows.reduce((a,d)=>a+f(d),0);
+    const reg=d=>d.std>0||d.typ===S.dayTypes[0].name?Math.max(0,d.total-d.over):0;
+    const spec=d=>(d.h['ש.נ 175%']||0)+(d.h['ש.נ 200%']||0);
+    const cols=[['ש.נ 100%',d=>d.h['ש.נ 100%']||0],['ש.נ 125%',d=>d.h['ש.נ 125%']||0],['ש.נ 150%',d=>d.h['ש.נ 150%']||0],['ש.נ 175%',spec],['75% חג/שבת',d=>d.h['75%']||0]];
+    const c=v=>v>0.004?hm(v):'';
+    const fixes=rows.filter(d=>d.calc&&/תוקן|מילוי שישי|שישי שונה|סומן כלא עבדה/.test(d.calc));
+    const body=rows.map(d=>{const star=fixes.includes(d)?' *':'';
+      return`<tr class="${d.typ==='שבת'||d.typ==='חג'?'sp':''}"><td class="dy">${fmtShort(d.date)} · ${PWD[wdOf(d.date)]}${star}</td><td>${esc(d.tIn||'')}</td><td>${esc(d.tOut||'')}</td><td><b>${c(d.total)}</b></td><td>${c(reg(d))}</td>${cols.map(([,f])=>`<td>${c(f(d))}</td>`).join('')}<td>${c(d.def)}</td><td>${d.std>0?hm(d.std):''}</td><td>${esc(d.abs||'')}</td><td class="ck">${esc(d.clk||'')}</td></tr>`}).join('');
+    const tot=`<tr class="tt"><td>סה"כ</td><td></td><td></td><td>${hm(sum(d=>d.total))}</td><td>${hm(sum(reg))}</td>${cols.map(([,f])=>`<td>${hm(sum(f))}</td>`).join('')}<td>${hm(sum(d=>d.def))}</td><td>${hm(sum(d=>d.std))}</td><td></td><td></td></tr>`;
+    const ab=Object.entries(res.abs||{}).map(([k,v])=>`${esc(String(k).replace(/\s+/g,' ').trim())}: ${v}`).join(' · ');
+    return`<section class="rp"><div class="rh"><div><h1>דוח נוכחות והעדרות</h1><div class="rs">לתקופה: ${fmt(R.start)} – ${fmt(R.end)}</div></div>
+      <div class="ri"><div class="nm">${esc(nm)} <span>${res.number}</span></div>${inf.dept?`<div>מחלקה: ${esc(inf.dept)}</div>`:''}${inf.extra?`<div>מ.זהוי נוסף: ${esc(inf.extra)}</div>`:''}</div></div>
+      <table class="rt"><thead><tr><th>יום</th><th>כניסה</th><th>יציאה</th><th>סה"כ שעות</th><th>רגילות</th>${cols.map(([n])=>`<th>${n}</th>`).join('')}<th>חוסר</th><th>תקן</th><th>העדרות</th><th>שעון</th></tr></thead><tbody>${body}${tot}</tbody></table>
+      <div class="rf"><div>ימי נוכחות: <b>${res.att}</b></div><div>שעות נוכחות (לא מעוגל): <b>${hm(res.hours['שעות עבודה נוכחות']||0)}</b></div>${ab?`<div>העדרויות: <b>${ab}</b></div>`:''}</div>
+      ${fixes.length?`<div class="rn">* ימים ששונו במערכת: ${fixes.map(d=>fmtShort(d.date)+' ('+esc(d.calc.split(' | ').slice(-1)[0])+')').join(' · ')}</div>`:''}
+      <div class="rsig"><div>חתימת העובדת: ____________________</div><div>אישור: ____________________</div><div>תאריך הדפסה: ${new Date().toLocaleDateString('he-IL')}</div></div></section>`};
+  const sel=nums==='all'?R.results:R.results.filter(r=>String(r.number)===String(nums));
+  return sel.map(one).join('');
+}
+const PCSS=`@page{size:A4 portrait;margin:9mm}.rp{page-break-after:always;font-family:Heebo,Arial,sans-serif;color:#000;direction:rtl}.rp:last-child{page-break-after:auto}
+.rh{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:8px}.rh h1{font-size:18px;margin:0}.rs{font-size:13px;margin-top:3px}
+.ri{text-align:left;font-size:12px}.ri .nm{font-size:18px;font-weight:700}.ri .nm span{margin-inline-start:6px}
+table.rt{width:100%;border-collapse:collapse;font-size:10.5px;text-align:center}table.rt th,table.rt td{border:1px solid #000;padding:2px 3px;height:15px}
+table.rt th{background:#e8e8e8;font-weight:700}table.rt td.dy{text-align:right;white-space:nowrap}table.rt td.ck{font-size:9px;white-space:nowrap}table.rt tr.sp td{background:#f3f3f3}table.rt tr.tt td{font-weight:700;background:#e8e8e8;border-top:2px solid #000}
+.rf{display:flex;gap:24px;flex-wrap:wrap;margin-top:8px;font-size:12px}.rn{margin-top:6px;font-size:10.5px}.rsig{display:flex;justify-content:space-between;margin-top:26px;font-size:12px}`;
+{const st=document.createElement('style');st.textContent=PCSS;document.head.appendChild(st)}
+function printReports(nums){
+  const root=document.getElementById('printRoot');root.innerHTML=reportHTML(nums);
+  try{window.print()}catch(e){toast('ההדפסה לא נתמכת כאן. השתמשו ב"שמירה כקובץ להדפסה"')}
+}
+async function saveReports(nums){
+  const dl=await getDl();if(!dl){toast('ההורדה לא זמינה');return}
+  const html='<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>דוחות נוכחות</title><style>'+PCSS+'body{margin:0}</style></head><body>'+reportHTML(nums)+'<script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>';
+  try{await dl.save({filename:'דוחות_נוכחות.html',data:new Blob([html],{type:'text/html'})});}catch(e){toast('השמירה בוטלה')}
+}
 function viewRun(){
   const R=compute();
   const uploaded=REPORTS.length?`<div class="files">${REPORTS.map((r,i)=>`<span class="chip">${esc(r.file)} · ${r.emps.length} עובד<button data-rm="${i}" aria-label="הסרה">✕</button></span>`).join('')}<button class="btn ghost small" data-act="clear">נקה הכול</button></div>`:'';
@@ -479,7 +528,7 @@ function viewRun(){
   const groups=[['פרטי עובד',5,'g1'],['קריאות',2,'g2'],['מכסה ונוכחות',5,'g3'],['אחוזי ש.נ',7,'g4'],['העדרויות ומשמרות',3,'g5']];
   const gOf=[];groups.forEach(([n,c,k])=>{for(let i=0;i<c;i++)gOf.push(k)});
   h+=`<div class="panel"><div class="head"><div><h2>סיכום החודש</h2><p class="muted small">סכומים סופיים אחרי עיגול. תא ריק מסומן בנקודה.</p></div>
-  <button class="btn" id="dl">הורדת קובץ Excel</button></div>
+  <div class="row"><button class="btn sec" data-act="print" data-emp="all">הדפסת כל הדוחות</button><button class="btn ghost" data-act="savereport" data-emp="all" title="אם ההדפסה הישירה לא נפתחת">שמירה כקובץ להדפסה</button><button class="btn" id="dl">הורדת קובץ Excel</button></div></div>
   <div class="scroll"><table><thead><tr class="grp">${groups.map(([n,c,k])=>`<th colspan="${c}" class="${k}">${n}</th>`).join('')}</tr>
   <tr>${hdr.map((x,j)=>`<th class="n ${j===0?'k':j===1?'k2':''} ${gOf[j]}">${esc(x)}</th>`).join('')}</tr></thead><tbody>
   ${R.results.map((r,i)=>`<tr>${rows[i].map((v,j)=>{
@@ -490,15 +539,15 @@ function viewRun(){
   if(SEL==null||!R.results.some(r=>r.number===SEL))SEL=R.results[0].number;
   const det=R.detail.filter(d=>d.emp===SEL);
   h+=`<div class="panel"><div class="head"><div><h2>פירוט יומי</h2><p class="muted small">כל שורה מההדוח, עם סוג היום והחישוב שבוצע. הפירוט מדויק, לפני עיגול.</p></div>
-  <select id="sel">${R.results.map(r=>`<option value="${r.number}"${r.number===SEL?' selected':''}>${esc(r.name)} (${r.number})</option>`).join('')}</select></div>
+  <div class="row"><select id="sel">${R.results.map(r=>`<option value="${r.number}"${r.number===SEL?' selected':''}>${esc(r.name)} (${r.number})</option>`).join('')}</select><button class="btn sec" data-act="print" data-emp="${SEL}">הדפסת דוח עובדת</button><button class="btn ghost" data-act="savereport" data-emp="${SEL}" title="אם ההדפסה הישירה לא נפתחת">שמירה כקובץ</button></div></div>
   ${det.some(d=>d.fr&&!d.fr.has)?`<div class="row frbar"><span class="muted small">ימי שישי ללא נתונים (${det.filter(d=>d.fr&&!d.fr.has).length}):</span><button class="btn ghost small" data-act="frall" data-emp="${SEL}" data-v="">הכול לפי ברירת המחדל</button><button class="btn ghost small" data-act="frall" data-emp="${SEL}" data-v="0">הכול: לא עבדה</button><button class="btn ghost small" data-act="frall" data-emp="${SEL}" data-v="2">הכול: שעתיים</button><button class="btn ghost small" data-act="frall" data-emp="${SEL}" data-v="2.5">הכול: שעתיים וחצי</button></div>`:''}
-  <div class="scroll dscroll"><table class="dtab"><thead><tr><th>תאריך</th><th>סוג יום</th><th class="n">תקן</th><th class="n">שעות בפועל</th><th class="n">מעל התקן</th><th class="n">חוסר</th><th>העדרות</th><th>שישי: עבדה?</th><th class="calc">איך חושב</th></tr></thead><tbody>
+  <div class="scroll dscroll"><table class="dtab"><thead><tr><th>תאריך</th><th>סוג יום</th><th class="n">תקן</th><th class="n">שעות בפועל</th><th class="n">מעל התקן</th><th class="n">חוסר</th><th>העדרות</th><th>שעון</th><th>שישי: עבדה?</th><th class="calc">איך חושב</th></tr></thead><tbody>
   ${det.map(d=>{const fill=d.fr&&(d.fr.sel!==''||(!d.fr.has&&d.fr.dur>0));const idle=!(d.total>0)&&!d.abs&&!d.fr;
     return`<tr class="${fill?'frfill':''} ${idle?'idle':''}" data-t="${esc(d.typ)}"><td class="dd"><b>${fmtShort(d.date)}</b><span class="muted small">${WD[wdOf(d.date)]}</span></td><td>${dt(d.typ)}</td>
     <td class="n">${d.std||'·'}</td><td class="n hrs">${d.total>0?'<b>'+rnd(d.total,2)+'</b><span class="muted small">'+hm(d.total)+'</span>':'·'}</td>
     <td class="n">${d.over>0.004?rnd(d.over,2):'·'}</td><td class="n">${d.def>0.004?'<span class="bad">'+rnd(d.def,2)+'</span>':'·'}</td>
-    <td>${d.abs?'<span class="abs">'+esc(d.abs)+'</span>':''}</td><td>${friCell(d)}</td><td class="calc">${esc(d.calc)}</td></tr>`}).join('')}
-  <tr class="tot"><td colspan="2">סה"כ</td><td class="n">${rnd(det.reduce((a,d)=>a+d.std,0),2)}</td><td class="n">${rnd(det.reduce((a,d)=>a+d.total,0),2)}</td><td class="n">${rnd(det.reduce((a,d)=>a+d.over,0),2)}</td><td class="n">${rnd(det.reduce((a,d)=>a+d.def,0),2)}</td><td colspan="3"></td></tr>
+    <td>${d.abs?'<span class="abs">'+esc(d.abs)+'</span>':''}</td><td class="muted small">${esc(d.clk||'')}</td><td>${friCell(d)}</td><td class="calc">${esc(d.calc)}</td></tr>`}).join('')}
+  <tr class="tot"><td colspan="2">סה"כ</td><td class="n">${rnd(det.reduce((a,d)=>a+d.std,0),2)}</td><td class="n">${rnd(det.reduce((a,d)=>a+d.total,0),2)}</td><td class="n">${rnd(det.reduce((a,d)=>a+d.over,0),2)}</td><td class="n">${rnd(det.reduce((a,d)=>a+d.def,0),2)}</td><td colspan="4"></td></tr>
   </tbody></table></div></div>`;
   return h;
 }
@@ -690,6 +739,8 @@ view.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
   const a=b.dataset.act,i=+b.dataset.i;
   if(a==='clear'){REPORTS=[];PREV=[];ERRORS=[];}
+  else if(a==='print'){printReports(b.dataset.emp);return}
+  else if(a==='savereport'){saveReports(b.dataset.emp);return}
   else if(a==='frall'){const n=b.dataset.emp,R2=compute();S.fri[n]=S.fri[n]||{};R2.friList.filter(x=>String(x.emp)===n&&!x.has).forEach(x=>{const o=S.fri[n][x.date]||{};if(b.dataset.v==='')delete o.dur;else o.dur=b.dataset.v;S.fri[n][x.date]=o});save();FROPEN=true;FREMP[n]=true}
   else if(a==='confirmcal'||a==='confirmrange'){
     let s,e2;
@@ -749,7 +800,7 @@ async function download(){
   dl.save({filename:fname,data:new Blob([buf])}).then(()=>toast('הקובץ נשמר')).catch(err=>{if(err&&err.code!=='declined')toast('השמירה נכשלה')});
 }
 
-window.__test={getS:()=>S,importEmps:(b)=>{const n=importEmps(b);return[n,JSON.stringify(S.employees)]},setPrev:(r)=>{PREV=r},outRow,render:()=>render(),setReports:(r)=>{REPORTS=r},holidayName,autoType,parseReport,compute:()=>compute()};
+window.__test={reportHTML:(n)=>reportHTML(n),getS:()=>S,importEmps:(b)=>{const n=importEmps(b);return[n,JSON.stringify(S.employees)]},setPrev:(r)=>{PREV=r},outRow,render:()=>render(),setReports:(r)=>{REPORTS=r},holidayName,autoType,parseReport,compute:()=>compute()};
 render();
 })();
 </script>
