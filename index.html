@@ -482,30 +482,31 @@ function reportHTML(nums){
       return`<tr class="${d.typ==='שבת'||d.typ==='חג'?'sp':''}"><td class="dy">${fmtShort(d.date)} · ${PWD[wdOf(d.date)]}${star}</td><td>${esc(d.tIn||'')}</td><td>${esc(d.tOut||'')}</td><td><b>${c(d.total)}</b></td><td>${c(reg(d))}</td>${cols.map(([,f])=>`<td>${c(f(d))}</td>`).join('')}<td>${c(d.def)}</td><td>${d.std>0?hm(d.std):''}</td><td>${esc(d.abs||'')}</td><td class="ck">${esc(d.clk||'')}</td></tr>`}).join('');
     const tot=`<tr class="tt"><td>סה"כ</td><td></td><td></td><td>${hm(sum(d=>d.total))}</td><td>${hm(sum(reg))}</td>${cols.map(([,f])=>`<td>${hm(sum(f))}</td>`).join('')}<td>${hm(sum(d=>d.def))}</td><td>${hm(sum(d=>d.std))}</td><td></td><td></td></tr>`;
     const ab=Object.entries(res.abs||{}).map(([k,v])=>`${esc(String(k).replace(/\s+/g,' ').trim())}: ${v}`).join(' · ');
-    return`<section class="rp"><div class="rh"><div><h1>דוח נוכחות והעדרות</h1><div class="rs">לתקופה: ${fmt(R.start)} – ${fmt(R.end)}</div></div>
+    return`<section class="rp"><div class="rh"><div><h1>דוח נוכחות והעדרות</h1><div class="rs">לתקופה: מתאריך ${fmt(R.start)} עד ${fmt(R.end)}</div></div>
       <div class="ri"><div class="nm">${esc(nm)} <span>${res.number}</span></div>${inf.dept?`<div>מחלקה: ${esc(inf.dept)}</div>`:''}${inf.extra?`<div>מ.זהוי נוסף: ${esc(inf.extra)}</div>`:''}</div></div>
-      <table class="rt"><thead><tr><th>יום</th><th>כניסה</th><th>יציאה</th><th>סה"כ שעות</th><th>רגילות</th>${cols.map(([n])=>`<th>${n}</th>`).join('')}<th>חוסר</th><th>תקן</th><th>העדרות</th><th>שעון</th></tr></thead><tbody>${body}${tot}</tbody></table>
-      <div class="rf"><div>ימי נוכחות: <b>${res.att}</b></div><div>שעות נוכחות (לא מעוגל): <b>${hm(res.hours['שעות עבודה נוכחות']||0)}</b></div>${ab?`<div>העדרויות: <b>${ab}</b></div>`:''}</div>
+      <table class="rt"><colgroup><col style="width:9.5%"><col style="width:6.5%"><col style="width:6.5%"><col style="width:7.5%"><col style="width:7%"><col style="width:5.5%"><col style="width:5.5%"><col style="width:5.5%"><col style="width:5.5%"><col style="width:6%"><col style="width:6.5%"><col style="width:6%"><col style="width:8%"><col style="width:14.5%"></colgroup><thead><tr><th>יום</th><th>כניסה</th><th>יציאה</th><th>סה"כ שעות</th><th>רגילות</th>${cols.map(([n])=>`<th>${n}</th>`).join('')}<th>חוסר</th><th>תקן</th><th>העדרות</th><th>שעון</th></tr></thead><tbody>${body}${tot}</tbody></table>
+      <div class="rf"><div>ימי נוכחות: <b>${res.att}</b></div><div>שעות נוכחות (לא מעוגל): <b>${hm(res.hours['שעות עבודה נוכחות']||0)||'0:00'}</b></div>${ab?`<div>העדרויות: <b>${ab}</b></div>`:''}</div>
       ${fixes.length?`<div class="rn">* ימים ששונו במערכת: ${fixes.map(d=>fmtShort(d.date)+' ('+esc(d.calc.split(' | ').slice(-1)[0])+')').join(' · ')}</div>`:''}
       <div class="rsig"><div>חתימת העובדת: ____________________</div><div>אישור: ____________________</div><div>תאריך הדפסה: ${new Date().toLocaleDateString('he-IL')}</div></div></section>`};
   const sel=nums==='all'?R.results:R.results.filter(r=>String(r.number)===String(nums));
   return sel.map(one).join('');
 }
-const PCSS=`@page{size:A4 portrait;margin:9mm}.rp{page-break-after:always;font-family:Heebo,Arial,sans-serif;color:#000;direction:rtl}.rp:last-child{page-break-after:auto}
+const PCSS=`@page{size:A4 portrait;margin:0}.rp{box-sizing:border-box;width:100%;padding:11mm 10mm;page-break-after:always;font-family:Heebo,Arial,sans-serif;color:#000;direction:rtl}.rp:last-child{page-break-after:auto}
 .rh{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:8px}.rh h1{font-size:18px;margin:0}.rs{font-size:13px;margin-top:3px}
 .ri{text-align:left;font-size:12px}.ri .nm{font-size:18px;font-weight:700}.ri .nm span{margin-inline-start:6px}
-table.rt{width:100%;border-collapse:collapse;font-size:10.5px;text-align:center}table.rt th,table.rt td{border:1px solid #000;padding:2px 3px;height:15px}
-table.rt th{background:#e8e8e8;font-weight:700}table.rt td.dy{text-align:right;white-space:nowrap}table.rt td.ck{font-size:9px;white-space:nowrap}table.rt tr.sp td{background:#f3f3f3}table.rt tr.tt td{font-weight:700;background:#e8e8e8;border-top:2px solid #000}
+table.rt{width:100%;table-layout:fixed;border-collapse:collapse;font-size:10.5px;text-align:center}table.rt th,table.rt td{border:1px solid #000;padding:1px 2px;height:6mm;white-space:normal;overflow-wrap:anywhere;line-height:1.15;position:static;background:none;text-align:center;vertical-align:middle}
+table.rt th{background:#e8e8e8;font-weight:700;font-size:9.5px}table.rt td.dy{text-align:right;white-space:nowrap}table.rt td.ck{font-size:9px;line-height:1.1}table.rt tr.sp td{background:#f3f3f3}table.rt tr.tt td{font-weight:700;background:#e8e8e8;border-top:2px solid #000}
 .rf{display:flex;gap:24px;flex-wrap:wrap;margin-top:8px;font-size:12px}.rn{margin-top:6px;font-size:10.5px}.rsig{display:flex;justify-content:space-between;margin-top:26px;font-size:12px}`;
 {const st=document.createElement('style');st.textContent=PCSS;document.head.appendChild(st)}
 function printReports(nums){
+  if(window.claude){saveReports(nums);return}
   const root=document.getElementById('printRoot');root.innerHTML=reportHTML(nums);
   try{window.print()}catch(e){toast('ההדפסה לא נתמכת כאן. השתמשו ב"שמירה כקובץ להדפסה"')}
 }
 async function saveReports(nums){
   const dl=await getDl();if(!dl){toast('ההורדה לא זמינה');return}
   const html='<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>דוחות נוכחות</title><style>'+PCSS+'body{margin:0}</style></head><body>'+reportHTML(nums)+'<script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>';
-  try{await dl.save({filename:'דוחות_נוכחות.html',data:new Blob([html],{type:'text/html'})});}catch(e){toast('השמירה בוטלה')}
+  try{await dl.save({filename:'דוחות_נוכחות.html',data:new Blob([html],{type:'text/html'})});toast('הקובץ נשמר. פתחו אותו בדפדפן, וההדפסה תיפתח מעצמה')}catch(e){toast('השמירה בוטלה')}
 }
 function viewRun(){
   const R=compute();
