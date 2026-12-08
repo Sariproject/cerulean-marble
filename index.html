@@ -112,6 +112,14 @@ details.fre[open]{background:var(--surface);border-color:var(--accent)}
 .frtile.on{border-color:var(--accent);background:var(--accent-soft)}
 .frd{display:flex;justify-content:space-between;align-items:baseline}
 .frtile select,.frtile input{width:100%}
+.fsp .head{align-items:flex-start}.fsst{font-size:13px;font-weight:700;padding:3px 12px;border-radius:99px;background:var(--warn-bg);color:var(--warn);white-space:nowrap}.fsst.ok{background:var(--accent-soft);color:var(--accent)}
+.fsq{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;background:var(--head);border-radius:9px}
+.fsb{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:99px;padding:4px 14px;font:inherit;font-weight:600;cursor:pointer}.fsb:hover{border-color:var(--accent)}.fsb.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}.fsb.ghost{border-style:dashed;color:var(--muted)}
+.fsq input[type=time]{width:110px}
+.fsg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.fsc{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;background:var(--surface)}.fsc.set{border-color:var(--accent);background:var(--accent-soft)}
+.fsd{display:flex;justify-content:space-between;align-items:baseline}.fsd b{font-size:16px}.fsd span{font-size:12px;color:var(--muted)}
+.fsc input[type=time]{width:100%;font-size:16px;font-weight:700;text-align:center;padding:6px;border-radius:8px}.fsn{font-size:12px;color:var(--muted);text-align:center}
 .frc{display:flex;gap:6px;align-items:center;min-width:230px}.frc select{flex:1}.frc input{width:110px}
 tr.frfill td{background:var(--accent-soft)}
 .frbar{align-items:center}
@@ -193,13 +201,13 @@ function defaultSettings(){
       {name:'יום העצמאות',quota:false,att:false,map:all('ש.נ 175%')}],
     calendar:{}, employees:{}, fri:{},
     abs:[{kind:'קוד',val:'2',target:'ימי חופשה'},{kind:'טקסט',val:'חופשה',target:'ימי חופשה'},{kind:'טקסט',val:'מחלה',target:'ימי מחלה'}],
-    ver:6,general:{hpd:4,round:2,shift20:true,half:true,halfMin:10,fullMin:35,defRound:'down1'},
+    ver:6,general:{hpd:4,round:2,shift20:true,half:true,halfMin:10,fullMin:35,defRound:'down1',satDef:4},
     rules:{attAll:true,special:{on:true,high:'ש.נ 175%',low:'75%'},notes:{}}
   };
 }
 let S=defaultSettings();
 try{const raw=localStorage.getItem(KEY); if(raw){const p=JSON.parse(raw); if(p&&p.dayTypes){S=Object.assign(defaultSettings(),p);S.ver=p.ver||0}}}catch(e){}
-S.general=Object.assign({half:true,halfMin:10,fullMin:35,defRound:'down1'},S.general);if(S.general.ver_r!==2){S.general.halfMin=10;S.general.fullMin=35;S.general.ver_r=2}S.rules=Object.assign({attAll:true,notes:{}},S.rules||{});S.rules.special=Object.assign({on:true,high:'ש.נ 175%',low:'75%'},S.rules.special||{});S.rules.notes=S.rules.notes||{};S.fri=S.fri||{};
+S.general=Object.assign({half:true,halfMin:10,fullMin:35,defRound:'down1',satDef:4},S.general);if(S.general.ver_r!==2){S.general.halfMin=10;S.general.fullMin=35;S.general.ver_r=2}S.rules=Object.assign({attAll:true,notes:{}},S.rules||{});S.rules.special=Object.assign({on:true,high:'ש.נ 175%',low:'75%'},S.rules.special||{});S.rules.notes=S.rules.notes||{};S.fri=S.fri||{};S.friStart=S.friStart||{};
 if((S.ver||0)<5){const t=S.dayTypes.find(x=>x.name==='רגיל');if(t){t.map.ot1='ש.נ 100%';t.map.ot2='ש.נ 125%';t.map.ot3='ש.נ 150%';t.map.rest='ש.נ 100%'}S.ver=5}
 if((S.ver||0)<6){const mk=(n,q,a,src)=>{if(!S.dayTypes.some(x=>x.name===n)){const b=S.dayTypes.find(x=>x.name===src)||S.dayTypes[0];S.dayTypes.push({name:n,quota:q,att:a,map:Object.assign({},b.map)})}};mk('חול המועד',true,true,'רגיל');mk('יום זיכרון',false,false,'חג');mk('יום העצמאות',false,false,'חג');S.ver=6;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
@@ -346,8 +354,22 @@ function compute(){
     const isTime=v=>v!=null&&/^\D*\d{1,2}:\d{2}\D*$/.test(String(v));
     const tmin=v=>{const m=String(v).match(/(\d{1,2}):(\d{2})/);return(+m[1])*60+(+m[2])};
     const FR=(S.fri&&S.fri[e.number])||{};
+    const offSwap={};
+    if(off!=null){
+      const wks={};e.days.forEach(x=>{const w0=addDays(x.date,-wdOf(x.date));(wks[w0]=wks[w0]||[]).push(x)});
+      Object.values(wks).forEach(wk=>{
+        const od=wk.find(x=>wdOf(x.date)===off);
+        if(od&&od.total>0.004&&!od.absCode){
+          const cand=wk.filter(x=>wdOf(x.date)!==off&&x.total<=0.004&&!x.absCode&&x.std>0&&(S.dayTypes.find(t=>t.name===effType(x.date))||{}).att).sort((a,b)=>a.date<b.date?-1:1)[0];
+          if(cand){offSwap[od.date]='work';offSwap[cand.date]='off';
+            warnings.push({kind:'יום חופשי',msg:`${e.name}: עבדה ב-${fmtShort(od.date)} (יום החופשי הקבוע) ולא עבדה ב-${fmtShort(cand.date)} באותו שבוע, לכן ${fmtShort(cand.date)} נחשב יום חופשי, ללא תקן וחוסר.`})}
+        }})
+    }
     const days=e.days.map(d0=>{
-      const d=(off!=null&&wdOf(d0.date)===off)?Object.assign({},d0,{std:0,deficit:0,offDay:1}):d0;
+      const isOff=off!=null&&(offSwap[d0.date]==='off'||(wdOf(d0.date)===off&&offSwap[d0.date]!=='work'));
+      let d=isOff?Object.assign({},d0,{std:0,deficit:0,offDay:offSwap[d0.date]==='off'?2:1}):d0;
+      if(offSwap[d0.date]==='work')d=Object.assign({},d0,{offDay:3});
+      if(info.satFixed&&wdOf(d0.date)===6&&effType(d0.date)==='שבת'&&d.total<=0.004&&!d.absCode&&+S.general.satDef>0)d=Object.assign({},d,{satDef:+S.general.satDef});
       const typ0=effType(d.date),def0=S.dayTypes.find(x=>x.name===typ0),T=d.times||{};
       const raw=[T.en1,T.en2,T.ex1,T.ex2];
       const bad=raw.some(v=>v&&!isTime(v));
@@ -371,14 +393,14 @@ function compute(){
       }
       if(wdOf(d.date)===5&&!out.absCode){
         const has=out.total>0.004,fr=FR[d.date]||{},def=has?0:(+info.friHrs||0),was=out.total;
-        const set=fr.dur!==undefined&&fr.dur!=='';
+        const set=fr.dur!==undefined&&fr.dur!=='',ent=fr.entry||(!has?((S.friStart||{})[d.date]||''):'');
         const dur=set?+fr.dur:(has?null:def);
         friList.push({emp:e.number,name:e.name,date:d.date,def,dur:dur==null?was:dur,has});
         out=Object.assign({},out,{friNo:1,friDef:def,friDur:dur==null?was:dur,friHas:has});
         if(dur!=null&&(dur>0||has)){
           const z={reg:0,ot1:0,ot2:0,ot3:0,sat:0,fri:dur,total:dur,deficit:0};
-          const note=dur>0?(has?'שישי שונה ל-':'מילוי שישי: ')+(fr.entry?'כניסה '+fr.entry+', ':'')+dur+' שעות'+(has?' (בדוח היו '+rnd(was,2)+')':''):'שישי סומן כלא עבדה (בדוח היו '+rnd(was,2)+' שעות)';
-          out=Object.assign({},out,z,{fixNote:note});io=dur>0&&fr.entry&&isTime(fr.entry)?[fr.entry,mmHM(tmin(fr.entry)+Math.round(dur*60))]:['',''];
+          const note=dur>0?(has?'שישי שונה ל-':'מילוי שישי: ')+(ent?'כניסה '+ent+', ':'')+dur+' שעות'+(has?' (בדוח היו '+rnd(was,2)+')':''):'שישי סומן כלא עבדה (בדוח היו '+rnd(was,2)+' שעות)';
+          out=Object.assign({},out,z,{fixNote:note});io=dur>0&&ent&&isTime(ent)?[ent,mmHM(tmin(ent)+Math.round(dur*60))]:['',''];
           warnings.push({kind:has?'שינוי שישי':'מילוי שישי',msg:`${e.name}, ${fmtShort(d.date)}: ${note}${set?' (נבחר ידנית)':' (לפי ברירת המחדל של העובדת)'}`})}
       }
       return Object.assign({},out,{tIn:io?io[0]:tIn0,tOut:io?io[1]:tOut0})});
@@ -411,7 +433,7 @@ function compute(){
       for(const k in b){if(b[k]<=0)continue;const t=ov||def.map[k];if(t&&t!==IGNORE&&!(S.rules.attAll&&t===ATT)){res.hours[t]=(res.hours[t]||0)+b[k];row.h[t]=(row.h[t]||0)+b[k]}}
       if(S.rules.attAll&&r.total>0){res.hours[ATT]=(res.hours[ATT]||0)+r.total;row.h[ATT]=(row.h[ATT]||0)+r.total}
       if(ov)row.ov=ov;
-      if(def.att)res.deficit+=r.deficit;
+      if(def.att)res.deficit+=r.deficit;else if(r.satDef)res.deficit+=r.satDef;
       let at=null;
       for(const a of S.abs){
         if(a.kind==='קוד'&&+a.val===r.absCode&&r.absCode){at=a.target;break}
@@ -422,7 +444,7 @@ function compute(){
       if(def.att&&r.total>0&&!at){res.att++;row.att=1}
       {
         const special=!def.att,std=r.std,over=special?0:Math.max(0,r.total-std),t2=rnd(r.total,2);
-        row.std=special?0:std;row.over=over;row.def=special?0:r.deficit;
+        row.std=special?(r.satDef||0):std;row.over=over;row.def=special?(r.satDef||0):r.deficit;
         const tg=Object.keys(row.h).filter(k=>k!==ATT);
         const tgd=Object.entries(row.h).filter(([k])=>k!==ATT).map(([k,v])=>rnd(v,2)+' ← '+k);
         let calc;
@@ -432,7 +454,7 @@ function compute(){
         else if(special)calc='סה"כ '+t2+cols+att;
         else if(std>0)calc='תקן '+std+(over>0.004?' + מעל התקן '+rnd(over,2):'')+(r.deficit>0.004?' − חוסר '+rnd(r.deficit,2):'')+' = סה"כ '+t2+cols+att;
         else calc='אין תקן, הכול מעל התקן: סה"כ '+t2+cols+att;
-        row.calc=calc+(r.offDay?' | יום חופשי קבוע: בלי תקן ובלי חוסר':'')+(r.fixNote?' | '+r.fixNote:'');
+        row.calc=calc+(r.satDef?' | שבת קבועה בלי עבודה: חוסר '+r.satDef+' שעות':'')+(r.offDay===1?' | יום חופשי קבוע: בלי תקן ובלי חוסר':r.offDay===2?' | נחשב יום חופשי (עבדה ביום החופשי הקבוע באותו שבוע)':r.offDay===3?' | עבדה ביום החופשי הקבוע, והוא נספר כיום רגיל':'')+(r.fixNote?' | '+r.fixNote:'');
       }
       detail.push(row);
     }
@@ -539,6 +561,13 @@ function viewRun(){
     const cls=(j>4?'n':'')+(j===0?' k':j===1?' k2':'')+((s===''||s===0)&&j>4?' z':'')+(j===10?' big':'');
     return`<td class="${cls}">${(s===''||s===0)&&j>4?'·':esc(s)}</td>`}).join('')}</tr>`).join('')}
   </tbody></table></div></div>`;
+  {const fl=[];for(let d=R.start;d<=R.end;d=addDays(d,1))if(wdOf(d)===5)fl.push(d);
+  const nf=Object.values(S.employees).filter(e=>+e.friHrs>0).length,setN=fl.filter(d=>S.friStart[d]).length;
+  const same=fl.length&&fl.every(d=>S.friStart[d]&&S.friStart[d]===S.friStart[fl[0]])?S.friStart[fl[0]]:'';
+  if(fl.length)h+=`<div class="panel fsp"><div class="head"><div><h2>שעת התחלה לימי שישי</h2><p class="muted small">שעה אחת לכל יום שישי, והיא חלה על ${nf} עובדות עם "שישי קבוע" בימים שאין להן בהם נתונים בדוח. שעת היציאה מחושבת לפי מספר השעות של כל עובדת.</p></div>
+  <span class="fsst ${setN===fl.length?'ok':''}">${setN===fl.length?'כל הימים הוגדרו':`הוגדרו ${setN} מתוך ${fl.length}`}</span></div>
+  <div class="fsq"><span class="small muted">מילוי מהיר לכל הימים:</span>${['07:00','08:00','09:00','10:00'].map(t=>`<button class="fsb${same===t?' on':''}" data-act="fsset" data-v="${t}">${t}</button>`).join('')}<input type="time" id="fs-all" value="${esc(same)}" aria-label="שעה אחרת לכל הימים"><button class="fsb ghost" data-act="fsclear">ניקוי</button></div>
+  <div class="fsg">${fl.map(d=>`<div class="fsc${S.friStart[d]?' set':''}"><div class="fsd"><b>${fmtShort(d)}</b><span>יום שישי</span></div><input type="time" data-fs="${d}" value="${esc(S.friStart[d]||'')}" aria-label="שעת התחלה ${fmtShort(d)}"><div class="fsn">${S.friStart[d]?'יציאה '+(()=>{const m=(+S.friStart[d].slice(0,2))*60+(+S.friStart[d].slice(3,5))+120;return String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0')})()+' · לשעתיים':'לא הוגדר'}</div></div>`).join('')}</div></div>`}
   if(SEL==null||!R.results.some(r=>r.number===SEL))SEL=R.results[0].number;
   const det=R.detail.filter(d=>d.emp===SEL);
   h+=`<div class="panel"><div class="head"><div><h2>פירוט יומי</h2><p class="muted small">כל שורה מההדוח, עם סוג היום והחישוב שבוצע. הפירוט מדויק, לפני עיגול.</p></div>
@@ -606,12 +635,13 @@ function importEmps(buf){
 }
 function viewEmp(){
   const ks=Object.keys(S.employees).map(Number).sort((a,b)=>a-b);
-  return`<div class="panel"><div><h2>עובדים</h2><p class="muted">עובד חדש מתווסף אוטומטית מהדוח, ואז אפשר להשלים כאן שם משפחה, מחלקה ומ.זהוי נוסף. שעות מכסה ליום ריק = ברירת המחדל (לשונית "העדרויות וכללי"). ימי מכסה ריק = לפי הלוח החודשי. שישי קבוע = העובדת עובדת בדרך כלל בשישי, ולכמה שעות. כשאין לה נתון בדוח, השעות ימולאו אוטומטית, ובמסך הדוחות אפשר לשנות לכל שישי בנפרד. יום חופשי קבוע = יום בשבוע שבו העובדת לא עובדת: הוא לא נספר בימי המכסה ובשעות המכסה שלה.</p></div>
+  return`<div class="panel"><div><h2>עובדים</h2><p class="muted">עובד חדש מתווסף אוטומטית מהדוח, ואז אפשר להשלים כאן שם משפחה, מחלקה ומ.זהוי נוסף. שעות מכסה ליום ריק = ברירת המחדל (לשונית "העדרויות וכללי"). ימי מכסה ריק = לפי הלוח החודשי. שבת קבועה = עובדת שבת באופן קבוע: אם לא עבדה בשבת, יירשם לה חוסר (מספר השעות בהגדרות). שישי קבוע = העובדת עובדת בדרך כלל בשישי, ולכמה שעות. כשאין לה נתון בדוח, השעות ימולאו אוטומטית, ובמסך הדוחות אפשר לשנות לכל שישי בנפרד. יום חופשי קבוע = יום בשבוע שבו העובדת לא עובדת: הוא לא נספר בימי המכסה ובשעות המכסה שלה.</p></div>
   <div class="row"><label class="btn sec" for="empxl">ייבוא עובדים מ-Excel</label><input type="file" id="empxl" accept=".xlsx,.xls,.csv" hidden><span class="muted">קובץ עם עמודות: מספר עובד, שם משפחה, שם פרטי, מ.זהוי נוסף, מחלקה (כמו קובץ הסיכום הקיים). עובדים קיימים יתעדכנו והחדשים יתווספו.</span></div>
-  ${ks.length?`<div class="scroll"><table><thead><tr><th>מספר</th><th>שם משפחה</th><th>שם פרטי</th><th>מ.זהוי נוסף</th><th>מחלקה</th><th>יום חופשי קבוע</th><th>שישי קבוע</th><th>שעות מכסה ליום</th><th>ימי מכסה (דריסה)</th><th></th></tr></thead><tbody>
+  ${ks.length?`<div class="scroll"><table><thead><tr><th>מספר</th><th>שם משפחה</th><th>שם פרטי</th><th>מ.זהוי נוסף</th><th>מחלקה</th><th>יום חופשי קבוע</th><th>שישי קבוע</th><th>שבת קבועה</th><th>שעות מכסה ליום</th><th>ימי מכסה (דריסה)</th><th></th></tr></thead><tbody>
   ${ks.map(k=>{const e=S.employees[k];return`<tr><td>${k}</td>${['family','first','extra','dept'].map(f=>`<td><input type="text" value="${esc(e[f])}" data-ek="${k}" data-f="${f}"></td>`).join('')}
   <td><select data-ek="${k}" data-f="off"><option value="">ללא</option>${WD.map((w,i)=>`<option value="${i}"${String(e.off)===String(i)?' selected':''}>${w}</option>`).join('')}</select></td>
   <td><select data-ek="${k}" data-f="friHrs"><option value="">לא עובדת</option><option value="2"${String(e.friHrs)==='2'?' selected':''}>שעתיים</option><option value="2.5"${String(e.friHrs)==='2.5'?' selected':''}>שעתיים וחצי</option><option value="5"${String(e.friHrs)==='5'?' selected':''}>5 שעות</option></select></td>
+  <td class="n"><input type="checkbox" data-ek="${k}" data-f="satFixed" ${e.satFixed?'checked':''}></td>
   ${['hpd','quotaOverride'].map(f=>`<td><input type="number" step="0.25" value="${esc(e[f])}" data-ek="${k}" data-f="${f}"></td>`).join('')}
   <td><button class="btn ghost small" data-act="delemp" data-k="${k}">מחיקה</button></td></tr>`}).join('')}</tbody></table></div>`:'<p class="empty">אין עובדים עדיין. הם יתווספו אחרי העלאת דוחות.</p>'}</div>`;
 }
@@ -629,6 +659,7 @@ function viewAbs(){
   <div class="row" style="padding-inline-start:27px"><label>אחוז גבוה: ${spSel('high')}</label><label>אחוז נמוך: ${spSel('low')}</label></div>
   <label class="rule"><input type="checkbox" id="g-half" ${S.general.half?'checked':''}><span>עיגול סכומים סופיים (שעות ודקות)<span class="sub">פחות מ-${S.general.halfMin} דקות: בלי תוספת. מ-${S.general.halfMin} דקות: חצי שעה. מ-${S.general.fullMin} דקות: שעה שלמה</span></span></label>
   <div class="row" style="padding-inline-start:27px"><label>מ-<input type="number" id="g-hmin" min="1" max="59" value="${S.general.halfMin}"> דקות חצי שעה</label><label>מ-<input type="number" id="g-fmin" min="1" max="59" value="${S.general.fullMin}"> דקות שעה שלמה</label></div>
+  <div class="row" style="padding-block:6px"><label>חוסר לשבת קבועה שלא עבדה (שעות): <input type="number" id="g-satdef" min="0" max="24" step="0.5" value="${S.general.satDef}"></label></div>
   <div class="row" style="padding-block:6px"><label>עיגול שעות חוסר: <select id="g-defr"><option value="down1"${S.general.defRound==='down1'?' selected':''}>כלפי מטה לשעה שלמה</option><option value="down05"${S.general.defRound==='down05'?' selected':''}>כלפי מטה לחצי שעה</option><option value="none"${S.general.defRound==='none'?' selected':''}>בלי עיגול</option></select></label></div>
   <label class="rule"><input type="checkbox" id="g-s20" ${S.general.shift20?'checked':''}><span>משמרות 20% שווה לשעות עבודה נוכחות</span></label></div>
   <div class="panel"><h2>ערכי ברירת מחדל</h2><div class="kv">
@@ -719,6 +750,7 @@ view.addEventListener('change',e=>{
   if(t.id==='g-half'){S.general.half=t.checked;save();return}
   if(t.id==='g-hmin'){S.general.halfMin=Math.max(1,Math.min(59,+t.value||10));save();render();return}
   if(t.id==='g-fmin'){S.general.fullMin=Math.max(1,Math.min(59,+t.value||35));save();render();return}
+  if(t.id==='g-satdef'){S.general.satDef=Math.max(0,+t.value||0);save();return}
   if(t.id==='g-defr'){S.general.defRound=t.value;save();return}
   if(t.id==='g-s20'){S.general.shift20=t.checked;save();return}
   if(d.rule==='attAll'){S.rules.attAll=t.checked;save();return}
@@ -731,8 +763,10 @@ view.addEventListener('change',e=>{
     else if(d.f==='map')ty.map[d.b]=t.value===IGNORE?null:t.value;
     else ty[d.f]=t.checked;
     save();return}
+  if(t.id==='fs-all'){const R3=compute();for(let x=R3.start;x<=R3.end;x=addDays(x,1))if(wdOf(x)===5){if(t.value)S.friStart[x]=t.value;else delete S.friStart[x]}save();render();return}
+  if(d.fs){if(t.value)S.friStart[d.fs]=t.value;else delete S.friStart[d.fs];save();render();return}
   if(d.fr){const [n,dd]=d.fr.split('|');S.fri[n]=S.fri[n]||{};S.fri[n][dd]=Object.assign(S.fri[n][dd]||{},{[d.f]:t.value});save();FROPEN=true;render();return}
-  if(d.ek){S.employees[d.ek][d.f]=t.value;save();return}
+  if(d.ek){S.employees[d.ek][d.f]=t.type==='checkbox'?t.checked:t.value;save();return}
   if(d.ai!=null){S.abs[+d.ai][d.f]=t.value;save();return}
 });
 view.addEventListener('click',async e=>{
@@ -746,6 +780,7 @@ view.addEventListener('click',async e=>{
   if(a==='clear'){REPORTS=[];PREV=[];ERRORS=[];}
   else if(a==='print'){printReports(b.dataset.emp);return}
   else if(a==='savereport'){saveReports(b.dataset.emp);return}
+  else if(a==='fsset'||a==='fsclear'){const R3=compute();for(let x=R3.start;x<=R3.end;x=addDays(x,1))if(wdOf(x)===5){if(a==='fsset')S.friStart[x]=b.dataset.v;else delete S.friStart[x]}save()}
   else if(a==='frall'){const n=b.dataset.emp,R2=compute();S.fri[n]=S.fri[n]||{};R2.friList.filter(x=>String(x.emp)===n&&!x.has).forEach(x=>{const o=S.fri[n][x.date]||{};if(b.dataset.v==='')delete o.dur;else o.dur=b.dataset.v;S.fri[n][x.date]=o});save();FROPEN=true;FREMP[n]=true}
   else if(a==='confirmcal'||a==='confirmrange'){
     let s,e2;
