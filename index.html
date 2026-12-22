@@ -513,7 +513,7 @@ function reportHTML(nums){
     const c=v=>v>0.004?hm(v):'';
     const fixes=rows.filter(d=>d.calc&&/תוקן|מילוי שישי|שישי שונה|סומן כלא עבדה/.test(d.calc));
     const body=rows.map(d=>{const star=fixes.includes(d)?' *':'';
-      return`<tr class="${d.typ==='שבת'||d.typ==='חג'?'sp':''}"><td class="dy">${fmtShort(d.date)} · ${PWD[wdOf(d.date)]}${star}</td><td>${esc(d.tIn||'')}</td><td>${esc(d.tOut||'')}</td><td><b>${c(d.total)}</b></td><td>${c(reg(d))}</td>${cols.map(([,f])=>`<td>${c(f(d))}</td>`).join('')}<td>${c(d.def)}</td><td>${d.std>0?hm(d.std):''}</td><td>${esc(d.abs||'')}</td><td class="ck">${esc(d.clk||'')}</td></tr>`}).join('');
+      return`<tr class="${d.typ==='שבת'||d.typ==='חג'?'sp':''}"><td class="dy">${fmtShort(d.date)} · ${PWD[wdOf(d.date)]}${star}</td><td>${esc(d.tIn||'')}</td><td>${esc(d.tOut||'')}</td><td><b>${c(d.total)}</b></td><td>${c(reg(d))}</td>${cols.map(([,f])=>`<td>${c(f(d))}</td>`).join('')}<td>${c(d.def)}</td><td>${d.std>0?hm(d.std):''}</td><td>${esc(d.vF||d.oD===1||d.oD===2||d.oD===4?'יום חופש':(d.abs||''))}</td><td class="ck">${esc(d.clk||'')}</td></tr>`}).join('');
     const tot=`<tr class="tt"><td>סה"כ</td><td></td><td></td><td>${hm(sum(d=>d.total))}</td><td>${hm(sum(reg))}</td>${cols.map(([,f])=>`<td>${hm(sum(f))}</td>`).join('')}<td>${hm(sum(d=>d.def))}</td><td>${hm(sum(d=>d.std))}</td><td></td><td></td></tr>`;
     const ab=Object.entries(res.abs||{}).map(([k,v])=>`${esc(String(k).replace(/\s+/g,' ').trim())}: ${v}`).join(' · ');
     return`<section class="rp"><div class="rh"><div><h1>דוח נוכחות והעדרות</h1><div class="rs">לתקופה: מתאריך ${fmt(R.start)} עד ${fmt(R.end)}</div></div>
