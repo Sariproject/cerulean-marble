@@ -367,11 +367,16 @@ function compute(){
             warnings.push({kind:'יום חופשי',msg:`${e.name}: עבדה ב-${fmtShort(od.date)} (יום החופשי הקבוע) ולא עבדה ב-${fmtShort(cand.date)} באותו שבוע, לכן ${fmtShort(cand.date)} נחשב יום חופשי, ללא תקן וחוסר.`})}
         }})
     }
+    const absTgt=r=>{for(const a of S.abs){if(a.kind==='קוד'&&+a.val===r.absCode&&r.absCode)return a.target;if(a.kind==='טקסט'&&a.val&&(r.texts||[]).some(t=>t.includes(a.val)))return a.target}return null};
+    const sickFillSet=new Set(),dmap={};e.days.forEach(x=>dmap[x.date]=x);
+    e.days.forEach(x=>{if(wdOf(x.date)!==4||absTgt(x)!=='ימי מחלה')return;const fr=dmap[addDays(x.date,1)],sa=dmap[addDays(x.date,2)],su=dmap[addDays(x.date,3)];
+      if(su&&absTgt(su)==='ימי מחלה'){[fr,sa].forEach(y=>{if(y&&y.total<=0.004&&!y.absCode&&!absTgt(y))sickFillSet.add(y.date)})}});
     const days=e.days.map(d0=>{
       const isOff=off!=null&&(offSwap[d0.date]==='off'||(wdOf(d0.date)===off&&offSwap[d0.date]!=='work'));
       let d=isOff?Object.assign({},d0,{std:0,deficit:0,offDay:offSwap[d0.date]==='off'?2:1}):d0;
       if(offSwap[d0.date]==='work')d=Object.assign({},d0,{offDay:3});
-      if(wdOf(d.date)===6&&effType(d.date)==='שבת'&&d.std<=0.004&&d.total<=0.004&&!d.absCode&&!d.offDay&&hpd>0)d=Object.assign({},d,{std:hpd,deficit:hpd});
+      if(sickFillSet.has(d0.date)&&!d.offDay)d=Object.assign({},d,{std:0,deficit:0,sickFill:1});
+      if(wdOf(d.date)===6&&effType(d.date)==='שבת'&&d.std<=0.004&&d.total<=0.004&&!d.absCode&&!d.offDay&&!d.sickFill&&hpd>0)d=Object.assign({},d,{std:hpd,deficit:hpd});
       const typ0=effType(d.date),def0=S.dayTypes.find(x=>x.name===typ0),T=d.times||{};
       const raw=[T.en1,T.en2,T.ex1,T.ex2];
       const bad=raw.some(v=>v&&!isTime(v));
@@ -384,7 +389,7 @@ function compute(){
         if(en.length&&ex.length&&en.length!==ex.length){a=Math.min(...en);z=Math.max(...ex);why='כניסות ויציאות לא תואמות: הכניסה המוקדמת והיציאה המאוחרת'}
         else if(en.length>=2&&!ex.length){a=Math.min(...en);z=Math.max(...en);why='שתי כניסות בלי יציאה: הכניסה השנייה נלקחה כיציאה'}
         else if(ex.length>=2&&!en.length){a=Math.min(...ex);z=Math.max(...ex);why='שתי יציאות בלי כניסה'}
-        else if(en.length===1&&ex.length===1&&d.total<=0.004){a=en[0];z=ex[0];why='יש כניסה ויציאה אבל 0 שעות בדוח'}
+        else if(en.length&&en.length===ex.length&&d.total<=0.004){a=Math.min(...en);z=Math.max(...ex);why='יש כניסה ויציאה אבל 0 שעות בדוח: הכניסה המוקדמת והיציאה המאוחרת'}
         if(a!=null){let m=z-a;if(m<0)m+=1440;const dur=m/60;
           if(dur>0.004&&dur<24){
             const wd=wdOf(d.date),std=d.std,b={reg:0,ot1:0,ot2:0,ot3:0,fri:0,sat:0};
@@ -393,7 +398,8 @@ function compute(){
             out=Object.assign({},d,b,{total:dur,deficit:def0&&def0.att?Math.max(0,std-dur):0,fixNote:note});
             warnings.push({kind:'תיקון שעות',msg:`${e.name}, ${fmtShort(d.date)}: ${why}. ${note} = ${rnd(dur,2)} שעות (בדוח היה ${rnd(d.total,2)}).`})}}
       }
-      if(wdOf(d.date)===5&&!out.absCode){
+      if(!out.sickFill&&!out.offDay&&wdOf(d.date)!==5&&out.total<=0.004&&!out.absCode&&!absTgt(out)&&out.std>0.004&&def0&&def0.att)out=Object.assign({},out,{std:0,deficit:0,vacFill:1});
+      if(wdOf(d.date)===5&&!out.absCode&&!out.sickFill){
         const has=out.total>0.004,fr=FR[d.date]||{},def=has?0:(+info.friHrs||0),was=out.total;
         const set=fr.dur!==undefined&&fr.dur!=='',ent=fr.entry||(!has?((S.friStart||{})[d.date]||''):'');
         const dur=set?+fr.dur:(has?null:def);
@@ -431,7 +437,7 @@ function compute(){
       {let ex=Object.values(b).reduce((a,x)=>a+x,0)-r.total;
        if(ex>0.004){for(const k of ['reg','ot1','ot2','ot3']){const c=Math.min(b[k],ex);b[k]-=c;ex-=c;if(ex<=0.004)break}}}
       b.rest=Math.max(0,r.total-Object.values(b).reduce((a,x)=>a+x,0));
-      const row={emp:e.number,name:e.name,date:r.date,typ,oD:r.offDay||0,sD:r.satDef||0,total:r.total,h:{},abs:'',tIn:r.tIn||'',tOut:r.tOut||'',clk:r.clock||'',fr:r.friNo?{has:r.friHas,def:r.friDef,dur:r.friDur,sel:(FR[r.date]||{}).dur===undefined?'':(FR[r.date]||{}).dur,entry:(FR[r.date]||{}).entry||''}:null};
+      const row={emp:e.number,name:e.name,date:r.date,typ,oD:r.offDay||0,sD:r.satDef||0,vF:r.vacFill||0,sk:r.sickFill||0,total:r.total,h:{},abs:'',tIn:r.tIn||'',tOut:r.tOut||'',clk:r.clock||'',fr:r.friNo?{has:r.friHas,def:r.friDef,dur:r.friDur,sel:(FR[r.date]||{}).dur===undefined?'':(FR[r.date]||{}).dur,entry:(FR[r.date]||{}).entry||''}:null};
       for(const k in b){if(b[k]<=0)continue;const t=ov||def.map[k];if(t&&t!==IGNORE&&!(S.rules.attAll&&t===ATT)){res.hours[t]=(res.hours[t]||0)+b[k];row.h[t]=(row.h[t]||0)+b[k]}}
       if(S.rules.attAll&&r.total>0){res.hours[ATT]=(res.hours[ATT]||0)+r.total;row.h[ATT]=(row.h[ATT]||0)+r.total}
       if(ov)row.ov=ov;
@@ -441,7 +447,8 @@ function compute(){
         if(a.kind==='קוד'&&+a.val===r.absCode&&r.absCode){at=a.target;break}
         if(a.kind==='טקסט'&&a.val&&r.texts.some(t=>t.includes(a.val))){at=a.target;break}
       }
-      if(at){if(def.att){res.abs[at]=(res.abs[at]||0)+1;row.abs=at}}
+      if(!at&&r.sickFill)at='ימי מחלה';if(!at&&r.vacFill)at='ימי חופשה';
+      if(at){if(def.att||r.sickFill){res.abs[at]=(res.abs[at]||0)+1;row.abs=at}}
       else if(r.absCode)warnings.push({kind:'העדרויות',msg:`קוד העדרות ${r.absCode} (עובד ${e.number}, ${fmtShort(r.date)}) לא מוגדר`});
       if(def.att&&r.total>0&&!at){res.att++;row.att=1}
       {
@@ -456,7 +463,7 @@ function compute(){
         else if(special)calc='סה"כ '+t2+cols+att;
         else if(std>0)calc='תקן '+std+(over>0.004?' + מעל התקן '+rnd(over,2):'')+(r.deficit>0.004?' − חוסר '+rnd(r.deficit,2):'')+' = סה"כ '+t2+cols+att;
         else calc='אין תקן, הכול מעל התקן: סה"כ '+t2+cols+att;
-        row.calc=calc+(r.satDef?' | שבת קבועה בלי עבודה: חוסר '+r.satDef+' שעות':'')+(r.offDay===4?' | שבת: יום חופשי (לא עובדת בשבתות)':r.offDay===1?' | יום חופשי קבוע: בלי תקן ובלי חוסר':r.offDay===2?' | נחשב יום חופשי (עבדה ביום החופשי הקבוע באותו שבוע)':r.offDay===3?' | עבדה ביום החופשי הקבוע, והוא נספר כיום רגיל':'')+(r.fixNote?' | '+r.fixNote:'');
+        row.calc=calc+(r.sickFill?' | מחלה ברצף (חמישי עד ראשון): נספר כיום מחלה':'')+(r.vacFill?' | יום חופשי: נספר כיום חופשה שנתית (לא הוכנסה מחלה)':'')+(r.satDef?' | שבת קבועה בלי עבודה: חוסר '+r.satDef+' שעות':'')+(r.offDay===4?' | שבת: יום חופשי (לא עובדת בשבתות)':r.offDay===1?' | יום חופשי קבוע: בלי תקן ובלי חוסר':r.offDay===2?' | נחשב יום חופשי (עבדה ביום החופשי הקבוע באותו שבוע)':r.offDay===3?' | עבדה ביום החופשי הקבוע, והוא נספר כיום רגיל':'')+(r.fixNote?' | '+r.fixNote:'');
       }
       detail.push(row);
     }
@@ -577,7 +584,7 @@ function viewRun(){
   ${det.some(d=>d.fr&&!d.fr.has)?`<div class="row frbar"><span class="muted small">ימי שישי ללא נתונים (${det.filter(d=>d.fr&&!d.fr.has).length}):</span><button class="btn ghost small" data-act="frall" data-emp="${SEL}" data-v="">הכול לפי ברירת המחדל</button><button class="btn ghost small" data-act="frall" data-emp="${SEL}" data-v="0">הכול: לא עבדה</button><button class="btn ghost small" data-act="frall" data-emp="${SEL}" data-v="2">הכול: שעתיים</button><button class="btn ghost small" data-act="frall" data-emp="${SEL}" data-v="2.5">הכול: שעתיים וחצי</button><button class="btn ghost small" data-act="frall" data-emp="${SEL}" data-v="5">הכול: 5 שעות</button></div>`:''}
   <div class="scroll dscroll"><table class="dtab"><thead><tr><th>תאריך</th><th>סוג יום</th><th class="n">תקן</th><th class="n">שעות בפועל</th><th class="n">מעל התקן</th><th class="n">חוסר</th><th>העדרות</th><th>שעון</th><th>שישי: עבדה?</th><th class="calc">איך חושב</th></tr></thead><tbody>
   ${det.map(d=>{const fill=d.fr&&(d.fr.sel!==''||(!d.fr.has&&d.fr.dur>0));const idle=!(d.total>0)&&!d.abs&&!d.fr;
-    return`<tr class="${fill?'frfill':''} ${idle?'idle':''}" data-t="${esc(d.typ)}"><td class="dd"><b>${fmtShort(d.date)}</b><span class="muted small">${WD[wdOf(d.date)]}</span></td><td>${dt(d.typ)}${d.oD===1||d.oD===2||d.oD===4?'<span class="bdg off">יום חופשי</span>':d.oD===3?'<span class="bdg wk">עבדה ביום החופשי</span>':''}${d.sD?'<span class="bdg sd">שבת קבועה: חוסר '+d.sD+'</span>':''}</td>
+    return`<tr class="${fill?'frfill':''} ${idle?'idle':''}" data-t="${esc(d.typ)}"><td class="dd"><b>${fmtShort(d.date)}</b><span class="muted small">${WD[wdOf(d.date)]}</span></td><td>${dt(d.typ)}${d.oD===1||d.oD===2||d.oD===4?'<span class="bdg off">יום חופשי</span>':d.oD===3?'<span class="bdg wk">עבדה ביום החופשי</span>':''}${d.vF?'<span class="bdg off">יום חופשי</span>':''}${d.sk?'<span class="bdg wk">מחלה ברצף</span>':''}${d.sD?'<span class="bdg sd">שבת קבועה: חוסר '+d.sD+'</span>':''}</td>
     <td class="n">${d.std||'·'}</td><td class="n hrs">${d.total>0?'<b>'+rnd(d.total,2)+'</b><span class="muted small">'+hm(d.total)+'</span>':'·'}</td>
     <td class="n">${d.over>0.004?rnd(d.over,2):'·'}</td><td class="n">${d.def>0.004?'<span class="bad">'+rnd(d.def,2)+'</span>':'·'}</td>
     <td>${d.abs?'<span class="abs">'+esc(d.abs)+'</span>':''}</td><td class="muted small">${esc(d.clk||'')}</td><td>${friCell(d)}</td><td class="calc">${esc(d.calc)}</td></tr>`}).join('')}
