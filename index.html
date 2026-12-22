@@ -180,11 +180,11 @@ const IGNORE='(התעלם)';
 const BUCKETS=[['reg','שעות רגילות'],['ot1','נוספות 1'],['ot2','נוספות 2'],['ot3','נוספות 3'],
   ['fri','שעות שישי (מהדוח)'],['sat','שעות שבת (מהדוח)'],['rest','שעות ללא תקן']];
 const HOUR_TARGETS=['שעות עבודה נוכחות','75%','ש.נ 100%','ש.נ 125%','ש.נ 150%','ש.נ 175%','ש.נ 200%','כוננות','קריאה 100%','קריאה 125%'];
-const ABS_TARGETS=['ימי חופשה','ימי מחלה'];
+const ABS_TARGETS=['חופשה שנתית','ימי מחלה'];
 const WD=['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
 const OUT_HEAD=['מספר עובד','שם משפחה','שם פרטי','מ.זהוי נוסף','מחלקה','קריאה 100%','קריאה 125%','ימי עבודה מכסה','שעות עבודה מכסה',
   'ימי עבודה נוכחות','שעות עבודה נוכחות','קיזוז שעות חוסר','כוננות','75%','ש.נ 100%','ש.נ 125%','ש.נ 150%','ש.נ 200%','ש.נ 175%',
-  'ימי חופשה ','ימי\nמחלה ','משמרות 20%'];
+  'חופשה שנתית ','ימי\nמחלה ','משמרות 20%'];
 const KEY='payroll-summary-v3';
 
 function defaultSettings(){
@@ -201,8 +201,8 @@ function defaultSettings(){
       {name:'יום זיכרון',quota:false,att:false,map:all('ש.נ 175%')},
       {name:'יום העצמאות',quota:false,att:false,map:all('ש.נ 175%')}],
     calendar:{}, employees:{}, fri:{},
-    abs:[{kind:'קוד',val:'2',target:'ימי חופשה'},{kind:'טקסט',val:'חופשה',target:'ימי חופשה'},{kind:'טקסט',val:'מחלה',target:'ימי מחלה'}],
-    ver:7,general:{hpd:4,round:2,shift20:true,half:true,halfMin:10,fullMin:35,defRound:'down1',satDef:4},
+    abs:[{kind:'קוד',val:'2',target:'חופשה שנתית'},{kind:'טקסט',val:'חופשה',target:'חופשה שנתית'},{kind:'טקסט',val:'מחלה',target:'ימי מחלה'}],
+    ver:8,general:{hpd:4,round:2,shift20:true,half:true,halfMin:10,fullMin:35,defRound:'down1',satDef:4},
     rules:{attAll:true,special:{on:true,high:'ש.נ 175%',low:'75%'},notes:{}}
   };
 }
@@ -212,6 +212,7 @@ S.general=Object.assign({half:true,halfMin:10,fullMin:35,defRound:'down1',satDef
 if((S.ver||0)<5){const t=S.dayTypes.find(x=>x.name==='רגיל');if(t){t.map.ot1='ש.נ 100%';t.map.ot2='ש.נ 125%';t.map.ot3='ש.נ 150%';t.map.rest='ש.נ 100%'}S.ver=5}
 if((S.ver||0)<6){const mk=(n,q,a,src)=>{if(!S.dayTypes.some(x=>x.name===n)){const b=S.dayTypes.find(x=>x.name===src)||S.dayTypes[0];S.dayTypes.push({name:n,quota:q,att:a,map:Object.assign({},b.map)})}};mk('חול המועד',true,true,'רגיל');mk('יום זיכרון',false,false,'חג');mk('יום העצמאות',false,false,'חג');S.ver=6;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 if((S.ver||0)<7){const t=S.dayTypes.find(x=>x.name==='שבת'),r=S.dayTypes.find(x=>x.name==='רגיל');if(t&&r){t.quota=true;t.att=true;t.map=Object.assign({},r.map)}S.ver=7;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+if((S.ver||0)<8){(S.abs||[]).forEach(x=>{if(x.target==='ימי חופשה')x.target='חופשה שנתית'});S.ver=8;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
 /* ---------- תאריכים ---------- */
@@ -379,7 +380,7 @@ function compute(){
       if(wdOf(d.date)===6&&effType(d.date)==='שבת'&&d.std<=0.004&&d.total<=0.004&&!d.absCode&&!d.offDay&&!d.sickFill&&hpd>0)d=Object.assign({},d,{std:hpd,deficit:hpd});
       const typ0=effType(d.date),def0=S.dayTypes.find(x=>x.name===typ0),T=d.times||{};
       const raw=[T.en1,T.en2,T.ex1,T.ex2];
-      const bad=raw.some(v=>v&&!isTime(v));
+      const bad=raw.some(v=>v&&!isTime(v)&&!/^[\s*\-–0.]*$|דיווח|^\s*אין\s*$/.test(String(v)));
       let out=d,io=null;
       const _en=[T.en1,T.en2].filter(isTime).map(tmin),_ex=[T.ex1,T.ex2].filter(isTime).map(tmin);
       const tIn0=_en.length?mmHM(Math.min(..._en)):'',tOut0=_ex.length?mmHM(Math.max(..._ex)):'';
@@ -447,7 +448,7 @@ function compute(){
         if(a.kind==='קוד'&&+a.val===r.absCode&&r.absCode){at=a.target;break}
         if(a.kind==='טקסט'&&a.val&&r.texts.some(t=>t.includes(a.val))){at=a.target;break}
       }
-      if(!at&&r.sickFill)at='ימי מחלה';if(!at&&r.vacFill)at='ימי חופשה';
+      if(!at&&r.sickFill)at='ימי מחלה';if(!at&&r.vacFill)at='חופשה שנתית';
       if(at){if(def.att||r.sickFill){res.abs[at]=(res.abs[at]||0)+1;row.abs=at}}
       else if(r.absCode)warnings.push({kind:'העדרויות',msg:`קוד העדרות ${r.absCode} (עובד ${e.number}, ${fmtShort(r.date)}) לא מוגדר`});
       if(def.att&&r.total>0&&!at){res.att++;row.att=1}
@@ -476,7 +477,7 @@ function compute(){
 function outRow(res){
   const i=S.employees[res.number],n=S.general.round,h=t=>(S.general.half?halfRound(res.hours[t]||0):rnd(res.hours[t]||0,n))||'';
   return[res.number,i.family||'',i.first||'',i.extra||'',i.dept||'',h('קריאה 100%'),h('קריאה 125%'),res.quota,'',res.att,h('שעות עבודה נוכחות'),
-    defR(res.deficit)||'',h('כוננות'),h('75%'),h('ש.נ 100%'),h('ש.נ 125%'),h('ש.נ 150%'),h('ש.נ 200%'),h('ש.נ 175%'),res.abs['ימי חופשה']||'',res.abs['ימי מחלה']||'',''];
+    defR(res.deficit)||'',h('כוננות'),h('75%'),h('ש.נ 100%'),h('ש.נ 125%'),h('ש.נ 150%'),h('ש.נ 200%'),h('ש.נ 175%'),res.abs['חופשה שנתית']||'',res.abs['ימי מחלה']||'',''];
 }
 
 /* ---------- ממשק ---------- */
