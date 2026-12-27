@@ -201,7 +201,7 @@ function defaultSettings(){
       {name:'יום זיכרון',quota:false,att:false,map:all('ש.נ 175%')},
       {name:'יום העצמאות',quota:false,att:false,map:all('ש.נ 175%')}],
     calendar:{}, employees:{}, fri:{},
-    abs:[{kind:'קוד',val:'2',target:'חופשה שנתית'},{kind:'טקסט',val:'חופשה',target:'חופשה שנתית'},{kind:'טקסט',val:'מחלה',target:'ימי מחלה'}],
+    abs:[{kind:'קוד',val:'2',target:'חופשה שנתית'},{kind:'טקסט',val:'חופשה',target:'חופשה שנתית'},{kind:'טקסט',val:'מחלה',target:'ימי מחלה'},{kind:'טקסט',val:'הצהרה',target:'ימי מחלה'}],
     ver:8,general:{hpd:4,round:2,shift20:true,half:true,halfMin:10,fullMin:35,defRound:'down1',satDef:4},
     rules:{attAll:true,special:{on:true,high:'ש.נ 175%',low:'75%'},notes:{}}
   };
@@ -213,6 +213,7 @@ if((S.ver||0)<5){const t=S.dayTypes.find(x=>x.name==='רגיל');if(t){t.map.ot1
 if((S.ver||0)<6){const mk=(n,q,a,src)=>{if(!S.dayTypes.some(x=>x.name===n)){const b=S.dayTypes.find(x=>x.name===src)||S.dayTypes[0];S.dayTypes.push({name:n,quota:q,att:a,map:Object.assign({},b.map)})}};mk('חול המועד',true,true,'רגיל');mk('יום זיכרון',false,false,'חג');mk('יום העצמאות',false,false,'חג');S.ver=6;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 if((S.ver||0)<7){const t=S.dayTypes.find(x=>x.name==='שבת'),r=S.dayTypes.find(x=>x.name==='רגיל');if(t&&r){t.quota=true;t.att=true;t.map=Object.assign({},r.map)}S.ver=7;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 if((S.ver||0)<8){(S.abs||[]).forEach(x=>{if(x.target==='ימי חופשה')x.target='חופשה שנתית'});S.ver=8;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+if((S.ver||0)<9){if(!(S.abs||[]).some(x=>x.kind==='טקסט'&&x.val==='הצהרה'))(S.abs=S.abs||[]).push({kind:'טקסט',val:'הצהרה',target:'ימי מחלה'});S.ver=9;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
 /* ---------- תאריכים ---------- */
@@ -356,19 +357,36 @@ function compute(){
     const mmHM=m=>String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
     const isTime=v=>v!=null&&/^\D*\d{1,2}:\d{2}\D*$/.test(String(v));
     const tmin=v=>{const m=String(v).match(/(\d{1,2}):(\d{2})/);return(+m[1])*60+(+m[2])};
+    const hasWork=x=>{
+      if(x.total>0.004)return true;
+      const T=x.times||{},raw=[T.en1,T.en2,T.ex1,T.ex2];
+      if(x.absCode||raw.some(v=>v&&!isTime(v)&&!/^[\s*\-–0.]*$|דיווח|^\s*אין\s*$/.test(String(v))))return false;
+      const en=[T.en1,T.en2].filter(isTime).map(tmin),ex=[T.ex1,T.ex2].filter(isTime).map(tmin);
+      if(!((en.length&&ex.length&&en.length!==ex.length)||(en.length>=2&&!ex.length)||(ex.length>=2&&!en.length)||(en.length&&en.length===ex.length)))return false;
+      let a,z;
+      if(en.length&&ex.length){a=Math.min(...en);z=Math.max(...ex)}
+      else if(en.length>=2){a=Math.min(...en);z=Math.max(...en)}
+      else{a=Math.min(...ex);z=Math.max(...ex)}
+      let minutes=z-a;if(minutes<0)minutes+=1440;
+      return minutes/60>0.004&&minutes/60<24;
+    };
     const FR=(S.fri&&S.fri[e.number])||{};
     const offSwap={};
     if(off!=null){
       const wks={};e.days.forEach(x=>{const w0=addDays(x.date,-wdOf(x.date));(wks[w0]=wks[w0]||[]).push(x)});
       Object.values(wks).forEach(wk=>{
         const od=wk.find(x=>wdOf(x.date)===off);
-        if(od&&od.total>0.004&&!od.absCode){
-          const cand=wk.filter(x=>wdOf(x.date)!==off&&x.total<=0.004&&!x.absCode&&x.std>0&&(S.dayTypes.find(t=>t.name===effType(x.date))||{}).att).sort((a,b)=>a.date<b.date?-1:1)[0];
-          if(cand){offSwap[od.date]='work';offSwap[cand.date]='off';
-            warnings.push({kind:'יום חופשי',msg:`${e.name}: עבדה ב-${fmtShort(od.date)} (יום החופשי הקבוע) ולא עבדה ב-${fmtShort(cand.date)} באותו שבוע, לכן ${fmtShort(cand.date)} נחשב יום חופשי, ללא תקן וחוסר.`})}
+        if(od&&hasWork(od)){
+          offSwap[od.date]='work';
+          const cand=wk.filter(x=>wdOf(x.date)!==off&&!x.absCode&&!hasWork(x)&&x.std>0&&(S.dayTypes.find(t=>t.name===effType(x.date))||{}).att).sort((a,b)=>a.date<b.date?-1:1)[0];
+          if(cand){
+            offSwap[cand.date]='off';
+            warnings.push({kind:'יום חופשי',msg:`${e.name}: עבדה ב-${fmtShort(od.date)} (יום החופשי הקבוע) ולא עבדה ב-${fmtShort(cand.date)} באותו שבוע, לכן ${fmtShort(cand.date)} נחשב יום חופשי, ללא תקן וחוסר.`});
+          }
         }})
     }
-    const absTgt=r=>{for(const a of S.abs){if(a.kind==='קוד'&&+a.val===r.absCode&&r.absCode)return a.target;if(a.kind==='טקסט'&&a.val&&(r.texts||[]).some(t=>t.includes(a.val)))return a.target}return null};
+    const declaration=r=>(r.texts||[]).some(t=>String(t).includes('הצהרה'));
+    const absTgt=r=>{if(declaration(r))return 'ימי מחלה';for(const a of S.abs){if(a.kind==='קוד'&&+a.val===r.absCode&&r.absCode)return a.target;if(a.kind==='טקסט'&&a.val&&(r.texts||[]).some(t=>t.includes(a.val)))return a.target}return null};
     const sickFillSet=new Set(),dmap={};e.days.forEach(x=>dmap[x.date]=x);
     e.days.forEach(x=>{if(wdOf(x.date)!==4||absTgt(x)!=='ימי מחלה')return;const fr=dmap[addDays(x.date,1)],sa=dmap[addDays(x.date,2)],su=dmap[addDays(x.date,3)];
       if(su&&absTgt(su)==='ימי מחלה'){[fr,sa].forEach(y=>{if(y&&y.total<=0.004&&!y.absCode&&!absTgt(y))sickFillSet.add(y.date)})}});
@@ -399,7 +417,15 @@ function compute(){
             out=Object.assign({},d,b,{total:dur,deficit:def0&&def0.att?Math.max(0,std-dur):0,fixNote:note});
             warnings.push({kind:'תיקון שעות',msg:`${e.name}, ${fmtShort(d.date)}: ${why}. ${note} = ${rnd(dur,2)} שעות (בדוח היה ${rnd(d.total,2)}).`})}}
       }
-      if(!out.sickFill&&!out.offDay&&wdOf(d.date)!==5&&out.total<=0.004&&!out.absCode&&!absTgt(out)&&out.std>0.004&&def0&&def0.att)out=Object.assign({},out,{std:0,deficit:0,vacFill:1});
+      if(!out.sickFill&&!out.offDay&&wdOf(d.date)!==5&&out.total<=0.004&&!out.absCode&&!absTgt(out)&&out.std>0.004&&def0&&def0.att){
+        const en=_en.length>0,ex=_ex.length>0;
+        const oneSidedClock=en!==ex;
+        const adjacentSick=[addDays(d.date,-1),addDays(d.date,1)].some(day=>{
+          const adjacent=dmap[day];
+          return adjacent&&(absTgt(adjacent)==='ימי מחלה'||sickFillSet.has(day));
+        });
+        if(!oneSidedClock&&!adjacentSick)out=Object.assign({},out,{std:0,deficit:0,vacFill:1});
+      }
       if(wdOf(d.date)===5&&!out.absCode&&!out.sickFill){
         const has=out.total>0.004,fr=FR[d.date]||{},def=has?0:(+info.friHrs||0),was=out.total;
         const set=fr.dur!==undefined&&fr.dur!=='',ent=fr.entry||(!has?((S.friStart||{})[d.date]||''):'');
@@ -448,8 +474,10 @@ function compute(){
         if(a.kind==='קוד'&&+a.val===r.absCode&&r.absCode){at=a.target;break}
         if(a.kind==='טקסט'&&a.val&&r.texts.some(t=>t.includes(a.val))){at=a.target;break}
       }
+      const declared=declaration(r);
+      if(declared)at='ימי מחלה';
       if(!at&&r.sickFill)at='ימי מחלה';if(!at&&r.vacFill)at='חופשה שנתית';
-      if(at){if(def.att||r.sickFill){res.abs[at]=(res.abs[at]||0)+1;row.abs=at}}
+      if(at){if(def.att||r.sickFill||declared){res.abs[at]=(res.abs[at]||0)+1;row.abs=declared?'הצהרה':at}}
       else if(r.absCode)warnings.push({kind:'העדרויות',msg:`קוד העדרות ${r.absCode} (עובד ${e.number}, ${fmtShort(r.date)}) לא מוגדר`});
       if(def.att&&r.total>0&&!at){res.att++;row.att=1}
       {
@@ -460,7 +488,7 @@ function compute(){
         let calc;
         const att=(S.rules.attAll&&r.total>0)?' | שעות נוכחות: '+t2:'';
         const cols=tgd.length?' | '+tgd.map(x=>{const q=x.split(' ← ');return q[1]+': '+q[0]}).join(' | '):'';
-        if(r.total<=0)calc=at?('העדרות: '+at):'אין שעות';
+        if(r.total<=0)calc=at?(declared?'העדרות: הצהרה':'העדרות: '+at):'אין שעות';
         else if(special)calc='סה"כ '+t2+cols+att;
         else if(std>0)calc='תקן '+std+(over>0.004?' + מעל התקן '+rnd(over,2):'')+(r.deficit>0.004?' − חוסר '+rnd(r.deficit,2):'')+' = סה"כ '+t2+cols+att;
         else calc='אין תקן, הכול מעל התקן: סה"כ '+t2+cols+att;
@@ -586,7 +614,7 @@ function viewRun(){
   ${det.some(d=>d.fr&&!d.fr.has)?`<div class="row frbar"><span class="muted small">ימי שישי ללא נתונים (${det.filter(d=>d.fr&&!d.fr.has).length}):</span><button class="btn ghost small" data-act="frall" data-emp="${SEL}" data-v="">הכול לפי ברירת המחדל</button><button class="btn ghost small" data-act="frall" data-emp="${SEL}" data-v="0">הכול: לא עבדה</button><button class="btn ghost small" data-act="frall" data-emp="${SEL}" data-v="2">הכול: שעתיים</button><button class="btn ghost small" data-act="frall" data-emp="${SEL}" data-v="2.5">הכול: שעתיים וחצי</button><button class="btn ghost small" data-act="frall" data-emp="${SEL}" data-v="5">הכול: 5 שעות</button></div>`:''}
   <div class="scroll dscroll"><table class="dtab"><thead><tr><th>תאריך</th><th>סוג יום</th><th class="n">תקן</th><th class="n">שעות בפועל</th><th class="n">מעל התקן</th><th class="n">חוסר</th><th>העדרות</th><th>שעון</th><th>שישי: עבדה?</th><th class="calc">איך חושב</th></tr></thead><tbody>
   ${det.map(d=>{const fill=d.fr&&(d.fr.sel!==''||(!d.fr.has&&d.fr.dur>0));const idle=!(d.total>0)&&!d.abs&&!d.fr;
-    return`<tr class="${fill?'frfill':''} ${idle?'idle':''}" data-t="${esc(d.typ)}"><td class="dd"><b>${fmtShort(d.date)}</b><span class="muted small">${WD[wdOf(d.date)]}</span></td><td>${dt(d.typ)}${d.oD===1||d.oD===2||d.oD===4?'<span class="bdg off">יום חופשי</span>':d.oD===3?'<span class="bdg wk">עבדה ביום החופשי</span>':''}${d.vF?'<span class="bdg off">יום חופשי</span>':''}${d.sk?'<span class="bdg wk">מחלה ברצף</span>':''}${d.sD?'<span class="bdg sd">שבת קבועה: חוסר '+d.sD+'</span>':''}</td>
+    return`<tr class="${fill?'frfill':''} ${idle?'idle':''}" data-t="${esc(d.typ)}"><td class="dd"><b>${fmtShort(d.date)}</b><span class="muted small">${WD[wdOf(d.date)]}</span></td><td>${dt(d.typ)}${d.oD===1||d.oD===2||d.oD===4?'<span class="bdg off">יום חופשי</span>':d.oD===3?'<span class="bdg wk">עבדה ביום החופשי</span>':''}${d.vF?'<span class="bdg off">חופשה שנתית</span>':''}${d.sk?'<span class="bdg wk">מחלה ברצף</span>':''}${d.sD?'<span class="bdg sd">שבת קבועה: חוסר '+d.sD+'</span>':''}</td>
     <td class="n">${d.std||'·'}</td><td class="n hrs">${d.total>0?'<b>'+rnd(d.total,2)+'</b><span class="muted small">'+hm(d.total)+'</span>':'·'}</td>
     <td class="n">${d.over>0.004?rnd(d.over,2):'·'}</td><td class="n">${d.def>0.004?'<span class="bad">'+rnd(d.def,2)+'</span>':'·'}</td>
     <td>${d.abs?'<span class="abs">'+esc(d.abs)+'</span>':''}</td><td class="muted small">${esc(d.clk||'')}</td><td>${friCell(d)}</td><td class="calc">${esc(d.calc)}</td></tr>`}).join('')}
