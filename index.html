@@ -170,8 +170,10 @@ textarea{width:100%;resize:vertical}
 <div id="toast" hidden></div>
 <div id="printRoot"></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"
+  onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"
+  onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js'"></script>
 <script>
 (function(){
 'use strict';
@@ -282,18 +284,24 @@ function autoType(s){
 const effType=s=>(S.calendar[s]&&S.calendar[s].type)||autoType(s).type;
 
 /* ---------- קריאת דוחות ---------- */
-const norm=s=>s==null?'':String(s).replace(/\s+/g,'');
+const norm=s=>s==null?'':String(s).replace(/\s+/g,'').replace(/["'״׳]/g,'');
 const num=v=>{const n=parseFloat(v);return isFinite(n)?n:0};
 function parseReport(rows,fname){
   let hi=-1,cols={};
   for(let i=0;i<rows.length;i++){
     const names=(rows[i]||[]).map(norm);
-    if(names.includes('היום')&&names.includes('סהכשעות')){hi=i;names.forEach((n,j)=>{if(n)cols[n]=j});break}
+    const hasDay=names.some(n=>n==='היום'||n==='יום'||n==='תאריך'||n.includes('היום'));
+    const hasTotal=names.some(n=>n==='סהכשעות'||n==='סהכשע'||n==='סהכ'||(n.includes('סהכ')&&n.includes('שעות')));
+    if(hasDay&&hasTotal){hi=i;names.forEach((n,j)=>{if(n)cols[n]=j});break}
   }
   if(hi<0)throw new Error('לא נמצאה שורת כותרות (היום / סהכ שעות)');
-  const c=k=>{for(const o of [].concat(k))if(o in cols)return cols[o];return null};
-  const ix={std:c('תקן'),name:c('שםהעובד'),num:c('מספרעובד'),absn:c('סוגהעדרות'),deficit:c(["ש'חוסר",'שחוסר']),sat:c('שעותשבת'),fri:c('שעותשישי'),
-    ot3:c('נוספות3'),ot2:c('נוספות2'),ot1:c('נוספות1'),reg:c('שעותרגילות'),total:c('סהכשעות'),day:c('היום')};
+  const c=k=>{for(const o of [].concat(k)){
+    if(o in cols)return cols[o];
+    const found=Object.keys(cols).find(n=>n.includes(o)||o.includes(n));
+    if(found)return cols[found];
+  }return null};
+  const ix={std:c(['תקן','תקןליום']),name:c(['שםהעובד','שםעובד','שם']),num:c(['מספרעובד','מספר','עובד']),absn:c(['סוגהעדרות','סוגהיעדרות','העדרות','קודהעדרות']),deficit:c(["שחוסר",'שחוסר','חוסר']),sat:c(['שעותשבת','שבת']),fri:c(['שעותשישי','שישי']),
+    ot3:c(['נוספות3','נוספים3']),ot2:c(['נוספות2','נוספים2']),ot1:c(['נוספות1','נוספים1']),reg:c(['שעותרגילות','שעותרגילות']),total:c(['סהכשעות','סהכשעות','סהכשע','סהכ']),day:c(['היום','תאריך','יום'])};
   const tx=['יציאה2','כניסה2','יציאה1','כניסה1'].map(c).filter(x=>x!=null);
   const ck={name:c('שםשעון'),num:c('מספרשעון')};
   const clk=r=>{const n=ck.name!=null&&r[ck.name]!=null?String(r[ck.name]).trim():'',m=ck.num!=null&&r[ck.num]!=null?String(r[ck.num]).trim():'';return n&&n!=='?'?n+(m&&m!=='0'?' · '+m:''):''};
@@ -371,6 +379,8 @@ function compute(){
       return minutes/60>0.004&&minutes/60<24;
     };
     const FR=(S.fri&&S.fri[e.number])||{};
+    const declaration=r=>(r.texts||[]).some(t=>String(t).includes('הצהרה'));
+    const absTgt=r=>{if(declaration(r))return 'ימי מחלה';for(const a of S.abs){if(a.kind==='קוד'&&+a.val===r.absCode&&r.absCode)return a.target;if(a.kind==='טקסט'&&a.val&&(r.texts||[]).some(t=>t.includes(a.val)))return a.target}return null};
     const offSwap={};
     if(off!=null){
       const wks={};e.days.forEach(x=>{const w0=addDays(x.date,-wdOf(x.date));(wks[w0]=wks[w0]||[]).push(x)});
@@ -384,21 +394,21 @@ function compute(){
             warnings.push({kind:'יום חופשי',msg:`${e.name}: עבדה ב-${fmtShort(od.date)} (יום החופשי הקבוע) ולא עבדה ב-${fmtShort(cand.date)} באותו שבוע, לכן ${fmtShort(cand.date)} נחשב יום חופשי, ללא תקן וחוסר.`});
           }
         }else if(od&&absTgt(od)==='ימי מחלה'){
-          const cand=wk.filter(x=>wdOf(x.date)!==off&&!hasWork(x)&&!absTgt(x)&&x.std>0&&(S.dayTypes.find(t=>t.name===effType(x.date))||{}).att).sort((a,b)=>a.date<b.date?-1:1)[0];
+          const cand=wk.filter(x=>wdOf(x.date)!==off&&!x.absCode&&!hasWork(x)&&!absTgt(x)&&x.std>0&&(S.dayTypes.find(t=>t.name===effType(x.date))||{}).att).sort((a,b)=>a.date<b.date?-1:1)[0];
           if(cand){
+            offSwap[od.date]='sick';
             offSwap[cand.date]='off';
-            warnings.push({kind:'יום חופשי',msg:`${e.name}: יום החופשה הקבוע ב-${fmtShort(od.date)} נמצא בתוך רצף מחלה ולכן בוטל; ${fmtShort(cand.date)} נחשב ליום חופשי באותו שבוע, ללא תקן וחוסר.`});
+            warnings.push({kind:'יום חופשי',msg:`${e.name}: יום החופשי הקבוע ב-${fmtShort(od.date)} חל ביום מחלה, לכן ${fmtShort(cand.date)} נחשב ליום חופשי במקום יום החופשי הקבוע, ללא תקן וחוסר.`});
           }
         }})
     }
-    const declaration=r=>(r.texts||[]).some(t=>String(t).includes('הצהרה'));
-    const absTgt=r=>{if(declaration(r))return 'ימי מחלה';for(const a of S.abs){if(a.kind==='קוד'&&+a.val===r.absCode&&r.absCode)return a.target;if(a.kind==='טקסט'&&a.val&&(r.texts||[]).some(t=>t.includes(a.val)))return a.target}return null};
     const sickFillSet=new Set(),dmap={};e.days.forEach(x=>dmap[x.date]=x);
     e.days.forEach(x=>{if(wdOf(x.date)!==4||absTgt(x)!=='ימי מחלה')return;const fr=dmap[addDays(x.date,1)],sa=dmap[addDays(x.date,2)],su=dmap[addDays(x.date,3)];
       if(su&&absTgt(su)==='ימי מחלה'){[fr,sa].forEach(y=>{if(y&&y.total<=0.004&&!y.absCode&&!absTgt(y))sickFillSet.add(y.date)})}});
     const days=e.days.map(d0=>{
-      const isOff=off!=null&&(offSwap[d0.date]==='off'||(wdOf(d0.date)===off&&offSwap[d0.date]!=='work'));
-      let d=isOff?Object.assign({},d0,{std:0,deficit:0,offDay:offSwap[d0.date]==='off'?2:1}):d0;
+      const swap=offSwap[d0.date];
+      const isOff=off!=null&&(swap==='off'||(wdOf(d0.date)===off&&swap!=='work'&&swap!=='sick'));
+      let d=swap==='sick'?Object.assign({},d0,{std:0,deficit:0}):isOff?Object.assign({},d0,{std:0,deficit:0,offDay:swap==='off'?2:1}):d0;
       if(offSwap[d0.date]==='work')d=Object.assign({},d0,{offDay:3});
       if(sickFillSet.has(d0.date)&&!d.offDay)d=Object.assign({},d,{std:0,deficit:0,sickFill:1});
       if(wdOf(d.date)===6&&effType(d.date)==='שבת'&&d.std<=0.004&&d.total<=0.004&&!d.absCode&&!d.offDay&&!d.sickFill&&hpd>0)d=Object.assign({},d,{std:hpd,deficit:hpd});
@@ -498,7 +508,7 @@ function compute(){
         else if(special)calc='סה"כ '+t2+cols+att;
         else if(std>0)calc='תקן '+std+(over>0.004?' + מעל התקן '+rnd(over,2):'')+(r.deficit>0.004?' − חוסר '+rnd(r.deficit,2):'')+' = סה"כ '+t2+cols+att;
         else calc='אין תקן, הכול מעל התקן: סה"כ '+t2+cols+att;
-        row.calc=calc+(r.sickFill?' | מחלה ברצף (חמישי עד ראשון): נספר כיום מחלה':'')+(r.vacFill?' | יום חופשי: נספר כיום חופשה שנתית (לא הוכנסה מחלה)':'')+(r.satDef?' | שבת קבועה בלי עבודה: חוסר '+r.satDef+' שעות':'')+(r.offDay===4?' | שבת: יום חופשי (לא עובדת בשבתות)':r.offDay===1?' | יום חופשי קבוע: בלי תקן ובלי חוסר':r.offDay===2?' | נחשב יום חופשי (עבדה ביום החופשי הקבוע באותו שבוע)':r.offDay===3?' | עבדה ביום החופשי הקבוע, והוא נספר כיום רגיל':'')+(r.fixNote?' | '+r.fixNote:'');
+        row.calc=calc+(r.sickFill?' | מחלה ברצף (חמישי עד ראשון): נספר כיום מחלה':'')+(r.vacFill?' | יום חופשי: נספר כיום חופשה שנתית (לא הוכנסה מחלה)':'')+(r.satDef?' | שבת קבועה בלי עבודה: חוסר '+r.satDef+' שעות':'')+(r.offDay===4?' | שבת: יום חופשי (לא עובדת בשבתות)':r.offDay===1?' | יום חופשי קבוע: בלי תקן ובלי חוסר':r.offDay===2?' | נחשב יום חופשי במקום היום החופשי הקבוע':r.offDay===3?' | עבדה ביום החופשי הקבוע, והוא נספר כיום רגיל':'')+(r.fixNote?' | '+r.fixNote:'');
       }
       detail.push(row);
     }
@@ -582,14 +592,14 @@ function viewRun(){
   const uploaded=REPORTS.length?`<div class="files">${REPORTS.map((r,i)=>`<span class="chip">${esc(r.file)} · ${r.emps.length} עובד<button data-rm="${i}" aria-label="הסרה">✕</button></span>`).join('')}<button class="btn ghost small" data-act="clear">נקה הכול</button></div>`:'';
   const prevChips=PREV.map((r,i)=>`<span class="chip">${esc(r.file)} · לרצף בלבד<button data-rmp="${i}" aria-label="הסרה">✕</button></span>`).join('');
   let h=`<div class="cols"><div class="panel"><div><h2>העלאת דוחות נוכחות</h2><p class="muted small">קובץ לכל עובד, xls או xlsx. אפשר לבחור כמה קבצים יחד.</p></div>
-  <label class="drop" id="drop" for="files"><b>גררו לכאן קבצי דוח או לחצו לבחירה</b><span class="small">אחרי ההעלאה הסיכום נבנה מיד</span><input id="files" type="file" accept=".xls,.xlsx" multiple hidden></label>${uploaded}</div>
+  <label class="drop" id="drop" for="files"><b>גררו לכאן קבצי דוח או לחצו לבחירה</b><span class="small">אחרי ההעלאה הסיכום נבנה מיד</span><input id="files" type="file" accept=".xls,.xlsx,.csv" multiple hidden></label>${uploaded}</div>
   <div class="panel"><div><h2>דוח התקופה הקודמת</h2><p class="muted small">אופציונלי. משמש רק כדי לדעת אם העובדת עבדה ביום שלפני תחילת התקופה (רצף שבת/חג), ולא מחושב שוב.</p></div>
-  <div class="row"><label class="btn ghost" for="prevfiles">הוספת דוח קודם</label><input id="prevfiles" type="file" accept=".xls,.xlsx" multiple hidden>${prevChips}</div></div></div>`;
+  <div class="row"><label class="btn ghost" for="prevfiles">הוספת דוח קודם</label><input id="prevfiles" type="file" accept=".xls,.xlsx,.csv" multiple hidden>${prevChips}</div></div></div>`;
   if(!R){return h+`<div class="panel"><h2>הסיכום</h2><p class="empty">אחרי העלאת דוחות תופיע כאן טבלת הסיכום בפורמט קובץ הסיכום שלכם, עם הורדה ל-Excel. כל שינוי בתעריפים, בלוח או בהגדרות מעדכן אותה מיד.</p></div>`}
   const rows=R.results.map(outRow);
   const attTotal=R.results.reduce((a,r)=>a+(S.general.half?halfRound(r.hours['שעות עבודה נוכחות']||0):rnd(r.hours['שעות עבודה נוכחות']||0,S.general.round)),0);
   const nW=R.warnings.length;
-  h+=`<div class="kpis"><div class="kpi"><b>${R.results.length}</b><span>עובדים</span></div>
+  h+=`<div id="reportSummary" class="kpis"><div class="kpi"><b>${R.results.length}</b><span>עובדים</span></div>
    <div class="kpi"><b style="font-size:17px">${fmtShort(R.start)} – ${fmt(R.end)}</b><span>תקופת הדוח</span></div>
    <div class="kpi"><b>${rnd(attTotal,2)}</b><span>סה"כ שעות עבודה נוכחות</span></div>
    <div class="kpi ${nW?'alert':''}"><b>${nW}</b><span>נקודות לבדיקה</span></div></div>`;
@@ -662,6 +672,7 @@ function viewTypes(){
   <div class="row"><button class="btn sec" data-act="addtype">הוספת סוג יום</button></div></div>`;
 }
 function importEmps(buf){
+  if(typeof XLSX==='undefined')throw new Error('ספריית טעינת Excel לא נטענה');
   const wb=XLSX.read(buf,{type:'array'}),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
   const nm=v=>String(v).replace(/\s+/g,'').replace(/["'״׳.]/g,'');
   let hi=rows.findIndex(r=>r.some(c=>nm(c).includes('מספרעובד')||nm(c)==='מספר'));
@@ -763,31 +774,47 @@ function render(){
   renderTabs();
   const v=document.getElementById('view');
   v.innerHTML=({run:viewRun,cal:viewCal,types:viewTypes,emp:viewEmp,abs:viewAbs,q:viewQ})[TAB]();
+  [['files',false],['prevfiles',true]].forEach(([id,prev])=>{
+    const input=document.getElementById(id);
+    if(input)input.addEventListener('change',()=>{
+      const files=[...input.files];input.value='';
+      addFiles(files,prev).catch(err=>{
+        const msg=err&&err.message?err.message:'שגיאה בהצגת הסיכום';
+        console.error('שגיאה בעדכון הסיכום לאחר טעינת קובץ',err);
+        toast(`הקובץ נקרא, אך הסיכום לא הוצג: ${msg}`);
+      });
+    });
+  });
 }
 
 /* ---------- אירועים ---------- */
 async function addFiles(list,prev){
+  const loaded=[];
   for(const f of list){
     try{
+      if(typeof XLSX==='undefined')throw new Error('ספריית טעינת Excel לא נטענה. בדקו חיבור לאינטרנט או פתיחת הקובץ בדפדפן רגיל.');
       const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
       const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:null});
       const emps=parseReport(rows,f.name);
       if(!emps.length)throw new Error('לא נמצא עובד בקובץ');
       if(prev){PREV=PREV.filter(r=>r.file!==f.name);PREV.push({file:f.name,emps})}
       else{REPORTS=REPORTS.filter(r=>r.file!==f.name);REPORTS.push({file:f.name,emps})}
-    }catch(e){ERRORS.push({kind:'קבצים',msg:`${f.name}: ${e.message}`})}
+      loaded.push(f.name);
+    }catch(e){const msg=`${f.name}: ${e.message||'שגיאה בטעינת הקובץ'}`;ERRORS.push({kind:'קבצים',msg});toast(msg)}
   }
   render();
+  if(loaded.length){
+    toast(loaded.length===1?`נטען ${loaded[0]}`:`נטענו ${loaded.length} קבצים`);
+    if(!prev){const summary=document.getElementById('reportSummary');if(summary)summary.scrollIntoView({behavior:'smooth',block:'start'})}
+  }
 }
 const view=document.getElementById('view');
 document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){TAB=b.dataset.tab;render()}});
 view.addEventListener('change',e=>{
   const t=e.target,d=t.dataset;
-  if(t.id==='files'){addFiles([...t.files]);return}
-  if(t.id==='prevfiles'){addFiles([...t.files],true);return}
   if(t.id==='sel'){SEL=+t.value;render();return}
   if(t.id==='cfrom'||t.id==='cto'){CAL[t.id==='cfrom'?'from':'to']=t.value;render();return}
-  if(t.id==='empxl'){const f=t.files[0];if(f)f.arrayBuffer().then(b=>{try{const n=importEmps(b);save();render();toast(n?`יובאו ${n} עובדים`:'לא נמצאו עובדים בקובץ')}catch(_){toast('לא הצלחתי לקרוא את הקובץ')}});t.value='';return}
+  if(t.id==='empxl'){const f=t.files[0];if(f)f.arrayBuffer().then(b=>{try{const n=importEmps(b);save();render();toast(n?`יובאו ${n} עובדים`:'לא נמצאו עובדים בקובץ')}catch(err){toast(err&&err.message?err.message:'לא הצלחתי לקרוא את הקובץ')}}).catch(()=>toast('לא הצלחתי לקרוא את הקובץ'));t.value='';return}
   if(t.id==='imp'){const f=t.files[0];if(f)f.text().then(x=>{try{const p=JSON.parse(x);if(!p.dayTypes)throw 0;S=Object.assign(defaultSettings(),p);save();render();toast('ההגדרות יובאו')}catch(_){toast('קובץ הגדרות לא תקין')}});return}
   if(t.id==='g-hpd'){S.general.hpd=+t.value||4;save();return}
   if(t.id==='g-round'){S.general.round=Math.max(0,Math.min(4,+t.value||0));save();return}
