@@ -383,6 +383,12 @@ function compute(){
             offSwap[cand.date]='off';
             warnings.push({kind:'יום חופשי',msg:`${e.name}: עבדה ב-${fmtShort(od.date)} (יום החופשי הקבוע) ולא עבדה ב-${fmtShort(cand.date)} באותו שבוע, לכן ${fmtShort(cand.date)} נחשב יום חופשי, ללא תקן וחוסר.`});
           }
+        }else if(od&&absTgt(od)==='ימי מחלה'){
+          const cand=wk.filter(x=>wdOf(x.date)!==off&&!hasWork(x)&&!absTgt(x)&&x.std>0&&(S.dayTypes.find(t=>t.name===effType(x.date))||{}).att).sort((a,b)=>a.date<b.date?-1:1)[0];
+          if(cand){
+            offSwap[cand.date]='off';
+            warnings.push({kind:'יום חופשי',msg:`${e.name}: יום החופשה הקבוע ב-${fmtShort(od.date)} נמצא בתוך רצף מחלה ולכן בוטל; ${fmtShort(cand.date)} נחשב ליום חופשי באותו שבוע, ללא תקן וחוסר.`});
+          }
         }})
     }
     const declaration=r=>(r.texts||[]).some(t=>String(t).includes('הצהרה'));
